@@ -3,8 +3,9 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
   GU_ORDER, isSorted, yearOf, toComplex, rentPct, guFacts, schedule, man, pct,
-  MIN_DONG_COMPLEXES, MIN_PARK_PER, orderWithFirst,
+  MIN_DONG_COMPLEXES, MIN_DONG_TRADES, minDongCount, MIN_PARK_PER, orderWithFirst,
 } from '../scripts/_post.mjs';
+import { draft } from '../scripts/post-draft.mjs';
 
 test('자치구 25개가 가나다순으로 빠짐없이', () => {
   assert.equal(GU_ORDER.length, 25);
@@ -164,6 +165,50 @@ test('숫자 꾸미기', () => {
   assert.equal(pct(1, 0), null, '0 으로 나누지 않습니다');
 });
 
+test('「동네 평균」 걸름값은 원천에 따라 다릅니다', () => {
+  // KB 의 count 는 **단지 수**, 실거래의 count 는 **거래 건수**입니다. 같은 2 를 쓰면
+  // 실거래에서는 2건짜리 동이 동네 평균으로 올라갑니다 — 한 집이 동네를 대표합니다.
+  assert.equal(minDongCount('개 단지'), MIN_DONG_COMPLEXES);
+  assert.equal(minDongCount(undefined), MIN_DONG_COMPLEXES, '원천을 모르면 보수적으로 KB 기준');
+  assert.equal(minDongCount('건'), MIN_DONG_TRADES);
+  assert.ok(MIN_DONG_TRADES > MIN_DONG_COMPLEXES, '거래 건수 기준이 더 높아야 합니다');
+});
+
+test('실거래로 쓰면 거래가 얄팍한 동이 동네 평균에서 빠집니다', () => {
+  const d = JSON.parse(JSON.stringify(DATA));
+  d.dongUnit = '건';                                   // 실거래 원천
+  d.priceSource = '국토교통부 실거래가';
+  d.gu.강동구.dongs.push({ name: '두건뿐인동', count: 2, avgPerPyeong: 30000 });
+  d.gu.강동구.dongs.push({ name: '열건인동', count: 10, avgPerPyeong: 9000 });
+  const f = guFacts('강동구', d);
+
+  assert.equal(f.dongMin, MIN_DONG_TRADES, '쓴 걸름값을 글감에 남겨야 합니다');
+  assert.ok(!f.price.topDongs.some(x => x.name === '두건뿐인동'),
+    '거래 2건으로 동네 평균을 내면 한 집이 동네를 대표합니다');
+  assert.ok(f.price.topDongs.some(x => x.name === '열건인동'), '10건은 들어가야 합니다');
+
+  // KB 원천이면 같은 자료에서 2건짜리도 들어옵니다(그때 count 는 「단지 2곳」이라 맞는 값)
+  const kbF = guFacts('강동구', { ...d, dongUnit: '개 단지' });
+  assert.equal(kbF.dongMin, MIN_DONG_COMPLEXES);
+  assert.ok(kbF.price.topDongs.some(x => x.name === '두건뿐인동'));
+});
+
+test('본문이 적는 걸름값이 실제로 센 걸름값과 같습니다', () => {
+  // 2026-11-26 까지 본문은 「거래가 10건 이상인 동만 셉니다」라고 적으면서 **2건부터 셌습니다.**
+  // 글귀를 손으로 적어 두면 셈이 바뀔 때 같이 바뀌지 않습니다 — 그래서 숫자를 글감에서 가져옵니다.
+  for (const unit of ['건', '개 단지']) {
+    const d = JSON.parse(JSON.stringify(DATA));
+    d.dongUnit = unit;
+    const f = guFacts('강동구', d);
+    const body = draft(f);
+    if (!f.price || f.price.topDongs.length < 2) continue;      // 그 꼭지가 없으면 검사할 것도 없습니다
+    const m = body.match(/\((?:거래가|단지가) ([\d,]+)(?:건|곳) 이상인 동만 셉니다\)/);
+    assert.ok(m, `걸름값을 적은 줄이 없습니다 (${unit})`);
+    assert.equal(Number(m[1].replace(/,/g, '')), f.dongMin,
+      `글은 ${m[1]} 이라고 적는데 실제로는 ${f.dongMin} 부터 셌습니다 (${unit})`);
+  }
+});
+
 test('단지 한 곳뿐인 동은 「동네 평균」으로 쓰지 않습니다', () => {
   // 종로구 평동(단지 1곳 · 평당 10,260만원)이 구 전체를 8배 격차로 보이게 했습니다
   const d = JSON.parse(JSON.stringify(DATA));
@@ -189,6 +234,53 @@ test('「빠듯한 곳」은 세대당 1대 미만만 — 넉넉한 곳과 겹�
   assert.equal(p.best.length, 2);
   const names = new Set([...p.best, ...p.worst].map(x => x.name));
   assert.equal(names.size, p.best.length + p.worst.length, '양쪽에 같은 단지가 올라오지 않습니다');
+});
+
+test('하지 않은 교차검증을 했다고 적지 않습니다', () => {
+  // 2026-11-24 에 KB 주차 자료를 배포에서 뺀 뒤 `kbPer` 가 늘 null 이 되어, 「두 자료가 같은 쪽을
+  // 가리키는 단지만」 걸러낸 이름 목록이 **통째로 비었습니다.** 그런데 본문은 그 문구를 계속
+  // 적고 있었습니다 — 비어 있는 목록을 가리키면서. 2026-11-26 에 잡았습니다.
+  const d = JSON.parse(JSON.stringify(DATA));
+  delete d.kbPark;                                  // KB 주차 자료가 없는 지금 상태
+
+  const f = guFacts('강동구', d);
+  assert.equal(f.parking.crossChecked, false, '견줄 자료가 없으면 교차검증이 아닙니다');
+  assert.ok(f.parking.best.length + f.parking.worst.length > 0,
+    'KB 자료가 없어도 K-apt 신고값으로 이름은 올려야 합니다 — 목록이 조용히 사라지면 안 됩니다');
+
+  const body = draft(f);
+  assert.ok(!/두 자료가 모두 같은 쪽을 가리키는 단지만/.test(body),
+    '하지 않은 교차검증을 했다고 적고 있습니다');
+  assert.ok(!/국토부·KB 두 자료로 교차 확인/.test(body), '제목도 같습니다');
+  assert.match(body, /이 한 가지 출처만 보고 적었습니다/, '한 출처뿐임을 밝혀야 합니다');
+
+  // KB 자료가 **있으면** 예전 규칙이 그대로 살아 있어야 합니다
+  const withKb = guFacts('강동구', DATA);
+  assert.equal(withKb.parking.crossChecked, true);
+  const body2 = draft(withKb);
+  assert.match(body2, /두 자료가 모두 같은 쪽을 가리키는 단지만/,
+    '두 출처가 있으면 엇갈리는 단지를 빼고 그렇게 적어야 합니다');
+});
+
+test('표본 건수는 **그 자치구의 것**을 적는다', () => {
+  // 2026-12-01 에 잡았습니다. 「도봉구 아파트 평당가는 2,573만원 … ※ 최근 3개월 실거래
+  // **10,040건**의 중앙값입니다」 — 10,040 은 **서울 전체**이고 도봉구는 576건이었습니다.
+  // 표본을 17배 부풀려 말한 셈이고, 표본 크기는 「이 숫자를 얼마나 믿을까」의 유일한 단서입니다.
+  const d = JSON.parse(JSON.stringify(DATA));
+  d.dongUnit = '건';
+  d.priceMonths = 3;
+  d.priceSource = '국토교통부 실거래가';
+  d.seoul = { avgPerPyeong: 4625, count: 10040 };       // 서울 전체 — 이 숫자가 본문에 오면 안 됩니다
+  const f = guFacts('강동구', d);
+  const body = draft(f);
+
+  assert.ok(f.price.count > 0, '그 구의 건수가 글감에 있어야 합니다');
+  assert.ok(f.price.count !== 10040, '테스트 자료에서 구 건수와 서울 건수가 달라야 의미가 있습니다');
+  const m = body.match(/최근 (\d+)개월 (\S+) 실거래 ([\d,]+)건의 중앙값/);
+  assert.ok(m, '표본을 밝힌 줄이 없습니다');
+  assert.equal(m[2], '강동구', '어느 지역의 표본인지 적어야 합니다');
+  assert.equal(Number(m[3].replace(/,/g, '')), f.price.count, '그 구의 건수여야 합니다');
+  assert.ok(!/실거래 10,040건의 중앙값/.test(body), '서울 전체 건수를 그 구의 표본으로 적고 있습니다');
 });
 
 test('먼저 다룰 구를 앞으로 — 나머지는 가나다순 그대로', () => {

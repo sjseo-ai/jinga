@@ -47,6 +47,13 @@ export const isJeonse = r => r != null && r.monthly === 0;
 export const isWolse = r => r != null && r.monthly != null && r.monthly > 0;
 /** 시세로 쓸 수 있는 계약인가 — 신규 전세만. 갱신은 상한제에 묶여 시세가 아닙니다. */
 export const isMarketJeonse = r => isJeonse(r) && r.type === '신규';
+/**
+ * 시세로 쓸 수 있는 월세인가 — **신규만**.
+ * 갱신 월세도 전월세상한제에 묶여 있어, 분자(월세)가 눌린 상태로 분모(신규 전세)와 견주면
+ * 전환율이 낮게 나옵니다. 실측(서울 12개월): 갱신 월세로 계산한 중앙 **3.94%** vs
+ * 신규 월세 **4.80%**. 섞으면 4.54% 로, 둘 사이의 뜻 없는 값이 됩니다.
+ */
+export const isMarketWolse = r => isWolse(r) && r.type === '신규';
 
 /**
  * 한 건을 우리 모양으로. 쓸 수 없는 건은 null.
@@ -163,4 +170,175 @@ export function jeonseRatio(deposit, salePrice) {
   if (r < RATIO_MIN) return { ratio: null, why: `전세가율 ${(r * 100).toFixed(1)}% — 너무 낮아 단위가 어긋난 것으로 봅니다` };
   if (r > RATIO_MAX) return { ratio: null, why: `전세가율 ${(r * 100).toFixed(1)}% — 보증금이 매매가를 넘습니다` };
   return { ratio: Math.round(r * 1000) / 1000, why: null };
+}
+
+/**
+ * 전월세전환율 — **전세 보증금을 월세로 바꿀 때 연 몇 %인가.**
+ *
+ *     전환율(연 %) = 월세 × 12 ÷ (전세 보증금 − 월세 보증금) × 100
+ *
+ * 분모는 **보증금의 차이**입니다. 세입자가 전세 대신 월세를 들면 그만큼 보증금을 덜 맡기고,
+ * 그 차액에 대해 월세를 냅니다. 그 차액 기준의 연 수익률이 전환율입니다.
+ *
+ * 월세 보증금이 전세 보증금 **이상**이면 차액이 0 이하라 환산할 수 없습니다 — 그때는 `null` 과
+ * 이유를 함께 돌려줍니다. 0 으로 적으면 「공짜로 산다」가 됩니다.
+ *
+ * 말이 되는 범위 바깥(연 1% 미만·15% 초과)은 단위가 어긋났거나 한쪽이 이상치인 것으로 보고
+ * 버립니다. 서울 아파트 전환율은 대개 연 4~6% 대입니다(한국부동산원 공표값과 같은 범위).
+ */
+export const CONV_MIN = 1.0, CONV_MAX = 15.0;
+export function conversionRate(monthly, wolseDeposit, jeonseDeposit) {
+  if (!(monthly > 0)) return { rate: null, why: '월세가 없습니다 — 전세 계약입니다' };
+  if (!(jeonseDeposit > 0)) return { rate: null, why: '견줄 전세 보증금이 없습니다' };
+  if (wolseDeposit == null) return { rate: null, why: '월세 보증금을 모릅니다' };
+  const diff = jeonseDeposit - wolseDeposit;
+  if (diff <= 0) {
+    return { rate: null, why: `월세 보증금(${wolseDeposit}만원)이 전세 보증금(${jeonseDeposit}만원) 이상입니다` };
+  }
+  const r = (monthly * 12) / diff * 100;
+  if (r < CONV_MIN) return { rate: null, why: `전환율 연 ${r.toFixed(2)}% — 너무 낮아 단위가 어긋난 것으로 봅니다` };
+  if (r > CONV_MAX) return { rate: null, why: `전환율 연 ${r.toFixed(2)}% — 너무 높아 이상치로 봅니다` };
+  return { rate: Math.round(r * 100) / 100, why: null };
+}
+
+/**
+ * 단지 × 면적대별 전월세전환율.
+ * 분모의 전세 보증금은 **같은 칸의 신규 전세 중앙값**을 씁니다(`jeonseByArea` 의 `med` 와 같은 값).
+ * 분자는 신규 월세 계약 하나하나이고, 칸의 값은 그 전환율들의 중앙값입니다.
+ */
+export function conversionByArea(rents, { months = null, asOfYM = null, minN = 3, minJeonseN = 3 } = {}) {
+  const cut = months && asOfYM ? cutYM(asOfYM, months) : null;
+  const inRange = r => !cut || ymOf(r) >= cut;
+
+  // ① 칸별 신규 전세 중앙값 — 분모
+  const jeonse = new Map();
+  for (const r of rents) {
+    if (!r.seq || !isMarketJeonse(r) || !inRange(r)) continue;
+    const a = areaKey(r.area);
+    if (a == null) continue;
+    const k = `${r.seq}|${a}`;
+    if (!jeonse.has(k)) jeonse.set(k, []);
+    jeonse.get(k).push(r.deposit);
+  }
+  // **분모도 표본을 지킵니다.** 전세 한 건으로 만든 중앙값을 분모로 쓰면 전환율이 그 한 건에
+  // 통째로 끌려갑니다 — 전세가율과 같은 기준(MIN_N)을 씁니다.
+  const jMed = new Map();
+  let thinJeonse = 0;
+  for (const [k, v] of jeonse) {
+    if (v.length < minJeonseN) { thinJeonse++; continue; }
+    jMed.set(k, median(v));
+  }
+
+  // ② 칸별 신규 월세 — 분자
+  const wolse = new Map();
+  for (const r of rents) {
+    if (!r.seq || !isMarketWolse(r) || !inRange(r)) continue;
+    const a = areaKey(r.area);
+    if (a == null) continue;
+    const k = `${r.seq}|${a}`;
+    if (!wolse.has(k)) wolse.set(k, { seq: r.seq, area: a, rows: [] });
+    wolse.get(k).rows.push(r);
+  }
+
+  const out = [], dropped = [];
+  let noJeonse = 0, thin = 0;
+  void thinJeonse;
+  for (const [k, c] of wolse) {
+    const jm = jMed.get(k);
+    if (jm == null) { noJeonse++; continue; }      // 견줄 전세가 없는 칸
+    if (c.rows.length < minN) { thin++; continue; }
+    const rates = [];
+    for (const w of c.rows) {
+      const { rate, why } = conversionRate(w.monthly, w.deposit, jm);
+      if (rate == null) { if (why) dropped.push({ seq: c.seq, area: c.area, why }); continue; }
+      rates.push(rate);
+    }
+    if (!rates.length) continue;
+    out.push({
+      seq: c.seq, area: c.area,
+      n: rates.length,                               // 전환율에 **쓴** 월세 건수
+      rate: median(rates),
+      lo: pct(rates, 0.25), hi: pct(rates, 0.75),
+      jeonse: jm,                                    // 분모로 쓴 전세 보증금 중앙값(만원)
+      wolseN: c.rows.length,                         // 그 칸의 신규 월세 전체
+    });
+  }
+  return {
+    cells: out.sort((a, b) => b.n - a.n || a.seq.localeCompare(b.seq) || a.area - b.area),
+    skipped: { noJeonse, thin, thinJeonse, dropped: dropped.length },
+    dropped: dropped.slice(0, 20),
+  };
+}
+
+/**
+ * 갱신 계약의 **보증금 인상률** — 종전 조건이 같이 오는 것을 씁니다.
+ *
+ *     인상률(%) = (보증금 − 종전 보증금) ÷ 종전 보증금 × 100
+ *
+ * **전세 → 전세 갱신만** 봅니다. 월세가 섞이면 보증금만 견주는 것이 뜻이 없습니다
+ * (보증금을 낮추고 월세를 올린 반전세 전환이 「인상률 −30%」로 나옵니다).
+ *
+ * 종전이 전세였는지는 `preMonthly` 로 봅니다. API 는 종전 전세의 월세를 **빈 값**으로 보내므로
+ * `null` 이 「종전에 월세가 없었다」는 뜻입니다 — `0` 으로 오는 건은 9건뿐입니다.
+ * 다만 `null` 은 **결측일 수도** 있습니다: 월세 갱신에서도 12.3% 가 `null` 입니다.
+ * 드러난 월세→전세 전환이 660건이므로 그 결측률로 미루면 `null` 속에 숨은 월세→전세는
+ * 약 93건, 표본 55,825건의 **0.17%** 입니다. 작아서 그냥 둡니다 — 다만 모르고 두는 것이 아니라
+ * 재 보고 두는 것입니다.
+ */
+export function renewalRise(r) {
+  if (r == null || r.type !== '갱신') return { rise: null, why: '갱신 계약이 아닙니다' };
+  if (!(r.preDeposit > 0)) return { rise: null, why: '종전 보증금이 없습니다' };
+  if (r.monthly !== 0) return { rise: null, why: '월세 계약입니다 — 보증금만 견줄 수 없습니다' };
+  if (r.preMonthly != null && r.preMonthly > 0) return { rise: null, why: '종전이 월세였습니다 — 보증금만 견줄 수 없습니다' };
+  const exact = (r.deposit - r.preDeposit) / r.preDeposit * 100;
+  // `rise` 는 보여 줄 값(소수 첫째자리), `exact` 는 **가를 때 쓰는 값**입니다.
+  // 접은 값으로 상한을 재면 5.04% 가 5.0% 이 되어 상한 안으로 들어옵니다 — 97건이 그렇게 가려졌습니다.
+  return { rise: Math.round(exact * 10) / 10, exact, why: null };
+}
+
+/** 전월세상한제 상한 — 갱신요구권을 **쓴** 경우에만 적용됩니다(합의 갱신은 상한이 없습니다) */
+export const RENEW_CAP_PCT = 5;
+
+/**
+ * 갱신 인상률 집계.
+ *
+ * 갱신요구권을 쓴 건과 안 쓴 건을 **반드시 가릅니다.** 상한제는 쓴 경우에만 걸리고,
+ * 실측에서 그 차이가 그대로 보입니다(서울 12개월):
+ *   · 권리 사용 30,120건 — 5% 이하 **99.7%** (97건이 넘습니다)
+ *   · 표시 없음 25,705건 — 5% 이하 **59.2%**, 4분의 1은 10% 넘게 올랐습니다
+ * 둘을 합쳐 「서울 갱신 인상률 중앙 5.0%」만 적으면, 쓴 사람과 안 쓴 사람이 겪는 전혀 다른
+ * 일이 한 숫자에 뭉개집니다.
+ *
+ * `renewRight` 는 `true` 아니면 `null` 입니다 — 안 쓴 건은 빈 값으로 와서 `false` 로
+ * 단정하지 않습니다(`toRent` 주석). 그래서 「표시 없음」이라고 부르고 「미사용」이라 하지 않습니다.
+ */
+export function renewalStats(rents, { months = null, asOfYM = null } = {}) {
+  const cut = months && asOfYM ? cutYM(asOfYM, months) : null;
+  const all = [], used = [], agreed = [];
+  for (const r of rents) {
+    if (cut && ymOf(r) < cut) continue;
+    const { rise, exact } = renewalRise(r);
+    if (rise == null) continue;
+    all.push(exact);                                 // 집계는 접지 않은 값으로
+    (r.renewRight === true ? used : agreed).push(exact);
+  }
+  if (!all.length) return null;
+  const share = (arr, f) => (arr.length ? Math.round(arr.filter(f).length / arr.length * 1000) / 10 : null);
+  // 중앙값만 보여 줄 때 접습니다 — 가르는 셈은 위에서 이미 접지 않은 값으로 했습니다.
+  const mid = arr => (arr.length
+    ? Math.round(arr.slice().sort((a, b) => a - b)[Math.floor(arr.length / 2)] * 10) / 10 : null);
+  const within = x => x <= RENEW_CAP_PCT;
+  return {
+    n: all.length,
+    med: mid(all),
+    // 갱신요구권을 쓴 건 — 상한제가 걸립니다
+    used: { n: used.length, med: mid(used), withinCapPct: share(used, within) },
+    // 표시 없음(합의 갱신) — 상한이 없습니다
+    agreed: { n: agreed.length, med: mid(agreed), withinCapPct: share(agreed, within),
+      over10Pct: share(agreed, x => x > 10) },
+    usedSharePct: share(all, () => false) === null ? null
+      : Math.round(used.length / all.length * 1000) / 10,
+    downPct: share(all, x => x < 0),
+    flatPct: share(all, x => x === 0),
+  };
 }

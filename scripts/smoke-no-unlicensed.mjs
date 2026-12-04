@@ -168,6 +168,56 @@ test('교체로 빠진 KB 파생 파일이 되살아나지 않았다', () => {
   }
 });
 
+test('금지된 KB 파생 파일을 되살리는 경로가 남아 있지 않다', () => {
+  // 위 테스트는 **파일이 없으면 늘 통과**합니다. 그래서 2026-11-26 까지, 그 파일을
+  // 되살리는 스크립트가 배치에 그대로 남아 있는 것을 아무도 못 봤습니다 —
+  //   serial-refresh.bat → build-kb-parking.mjs → site/public/kb-seoul-parking.json
+  //   → 다음 build-pages 가 KB 주차 숫자를 **단지 페이지 본문에** 찍고(_pages.mjs 203·227행)
+  //   → weekly-report.bat 이 그것을 무인으로 배포
+  // 결과가 아니라 **경로**를 봅니다.
+  const park = fs.readFileSync(path.join(ROOT, 'scripts', 'build-kb-parking.mjs'), 'utf8');
+  assert.ok(!/writeFileSync\(path\.join\(PUB/.test(park),
+    'build-kb-parking.mjs 가 다시 배포 폴더(site/public)에 쓰고 있습니다 — data/work/ 로');
+  assert.match(park, /path\.join\(WORK, R\.out\)/, 'build-kb-parking.mjs 는 data/work/ 에 써야 합니다');
+
+  for (const bat of ['serial-refresh.bat', 'weekly-report.bat']) {
+    const b = fs.readFileSync(path.join(ROOT, 'scripts', bat), 'utf8');
+    // rem 처리한 설명 줄은 괜찮습니다 — 실제로 실행되는 줄만 봅니다
+    const live = b.split(/\r?\n/).filter(l => !/^\s*rem\b/i.test(l)).join('\n');
+    assert.ok(!/build-kb-parking/.test(live), `${bat} 이 KB 주차 수집을 다시 돌립니다`);
+    // 2026-11-26 — serial-refresh.bat 의 면제를 걷었습니다. 연재 평당가가 실거래로 바뀌어
+    // 이제 **어느 자동 배치도** KB 전수 수집을 돌리지 않습니다. 견주어 볼 때만 손으로 `npm run kb:gu`.
+    assert.ok(!/build-kb-gu/.test(live), `${bat} 이 KB 지역시세 대량 수집을 다시 돌립니다`);
+  }
+});
+
+test('주간 작업이 배포 전에 자료를 갱신한다', () => {
+  // 2026-11-26 까지 weekly-report.bat 은 **갱신 없이 배포만** 해서, 매주 묵은 자료를
+  // 그대로 다시 올리고 있었습니다. 갱신기(refresh-trades.mjs)는 만들어 두고 수동 전용이었습니다.
+  const b = fs.readFileSync(path.join(ROOT, 'scripts', 'weekly-report.bat'), 'utf8');
+  const live = b.split(/\r?\n/).filter(l => !/^\s*rem\b/i.test(l));
+  const at = name => live.findIndex(l => l.includes(name));
+
+  for (const step of ['refresh-trades.mjs', 'build-rents.mjs --refresh', 'match-trades.mjs',
+    'build-trade-prices.mjs', 'build-rent-prices.mjs', 'build-decision.mjs', 'build-pages.mjs', 'deploy-vercel.mjs']) {
+    assert.ok(at(step) >= 0, `주간 작업에 ${step} 단계가 없습니다`);
+  }
+  // 순서 — 짝짓기가 추정 시세보다 먼저여야 새 단지가 잡히고,
+  // 전세가율은 매매 추정가를 분모로 쓰므로 추정 시세 뒤여야 합니다. 배포는 전부 끝난 뒤.
+  assert.ok(at('refresh-trades.mjs') < at('match-trades.mjs'), '갱신이 짝짓기보다 먼저');
+  assert.ok(at('match-trades.mjs') < at('build-trade-prices.mjs'), '짝짓기가 추정 시세보다 먼저');
+  assert.ok(at('build-trade-prices.mjs') < at('build-rent-prices.mjs'), '추정 시세가 전세가율보다 먼저');
+  assert.ok(at('build-rent-prices.mjs') < at('build-decision.mjs'), '전세가율이 색인보다 먼저');
+  // 색인(search-index.json)은 build-pages 가 만드는데, 「보고서가 있는 단지」를
+  // /decision 색인으로 가립니다. 순서가 뒤집히면 검색이 **없는 보고서로 보냅니다.**
+  assert.ok(at('build-decision.mjs') < at('build-pages.mjs'), '/decision 색인이 단지 페이지·검색 색인보다 먼저');
+  assert.ok(at('build-pages.mjs') < at('deploy-vercel.mjs'), '배포는 재계산이 끝난 뒤');
+
+  // 중간에 실패하면 반쯤 갱신된 자료를 올리지 않아야 합니다
+  assert.match(b, /goto datafail/, '갱신 실패를 잡는 분기가 없습니다');
+  assert.match(b, /SKIP_DEPLOY/, '갱신이 실패했을 때 배포를 건너뛰는 장치가 없습니다');
+});
+
 test('추정 시세는 출처·기준월·등급을 달고 나간다', () => {
   const f = path.join(PUB, 'trade-price-seoul.json');
   if (!fs.existsSync(f)) return;                       // 아직 안 만들었으면 건너뜁니다

@@ -5,14 +5,28 @@
 //
 // 쓰는 자료 (전부 이미 저장소에 있는 정적 파일 — 새로 조회하지 않습니다)
 //   kb-seoul-complexes.json  단지 목록(세대수·준공·용적률·임대세대·복도구조·좌표)
-//   kb-seoul-gu.json         구·동별 평당가와 단지 수
+//   trade-gu-seoul.json      구·동별 평당가와 **거래 건수** (2026-11-26 부터 기본)
+//   kb-seoul-gu.json         구·동별 평당가와 단지 수 (--source=kb 로만. 아래 minDongCount 주석 참고)
 //   kapt-seoul.json          국토부 공식(주차·승강기·지하철·면적대별 세대수)
 //   seoul-union.json         정비사업 조합(재건축·리모델링)
 //
 // **없는 것은 쓰지 않습니다.** 자료가 비면 그 꼭지는 통째로 빠집니다 —
 // 빈칸을 0 으로 적으면 「주차 0대」 같은 거짓말이 됩니다(이 프로젝트에서 네 번 겪었습니다).
 
-export const MIN_DONG_COMPLEXES = 2;   // 이만큼은 있어야 「동네 평균」으로 씁니다
+export const MIN_DONG_COMPLEXES = 2;   // 이만큼은 있어야 「동네 평균」으로 씁니다 (KB — 단지 수)
+export const MIN_DONG_TRADES = 10;     // 실거래 — `count` 가 **거래 건수**라 기준이 다릅니다
+
+/**
+ * 「동네 평균」으로 쓸 최소 `count`. **원천에 따라 세는 것이 다릅니다.**
+ *   KB시세  — `count` 는 **단지 수**. 1곳뿐인 동은 동네 평균이 아닙니다(종로구 평동 1곳이
+ *             구 전체를 8배 차이로 보이게 했습니다) → 2
+ *   실거래  — `count` 는 **거래 건수**. 2건으로 동네 평균을 내면 한 집이 동네를 대표합니다 → 10
+ *
+ * 2026-11-26 까지 실거래로 쓸 때도 2 를 썼습니다. 그런데 본문에는 「거래가 10건 이상인 동만
+ * 셉니다」라고 적고 있었습니다 — **글이 사실과 달랐습니다.** 첫 화면에서 `count` 를 「단지 N곳」으로
+ * 찍고 있던 것과 같은 함정입니다. 숫자의 뜻이 원천에 따라 바뀌면 그 뜻을 쓰는 자리도 전부 바뀝니다.
+ */
+export const minDongCount = dongUnit => (dongUnit === '건' ? MIN_DONG_TRADES : MIN_DONG_COMPLEXES);
 export const MIN_PARK_PER = 1;         // 세대당 이 아래라야 「빠듯한 곳」입니다
 
 /**
@@ -85,8 +99,10 @@ export function guFacts(guName, data, opts = {}) {
   // ── 시세 (구·동별 평당가)
   const guRow = (data.gu || {})[guName] || null;
   const seoulAvg = num(data.seoul && data.seoul.avgPerPyeong);
-  // 단지 한 곳뿐인 동은 「동네 평균」이라 부를 수 없습니다 — 종로구 평동(1곳)이 구 전체를 8배 차이로 보이게 했습니다
-  const dongs = ((guRow && guRow.dongs) || []).filter(d => num(d.avgPerPyeong) > 0 && num(d.count) >= MIN_DONG_COMPLEXES);
+  // 자료가 얄팍한 동은 「동네 평균」이라 부를 수 없습니다 — 걸름값은 **원천에 따라 다릅니다**(minDongCount 주석).
+  const dongUnit = data.dongUnit || '개 단지';
+  const dongMin = minDongCount(dongUnit);
+  const dongs = ((guRow && guRow.dongs) || []).filter(d => num(d.avgPerPyeong) > 0 && num(d.count) >= dongMin);
   const top5 = [...dongs].sort((a, b) => b.avgPerPyeong - a.avgPerPyeong).slice(0, 5);
   const price = guRow && num(guRow.avgPerPyeong) ? {
     perPyeong: num(guRow.avgPerPyeong),
@@ -160,14 +176,26 @@ export function guFacts(guName, data, opts = {}) {
   // 지적을 받았습니다 — 읽는 분이 KB 앱을 켜면 바로 어긋나는 숫자를 단정해서 적은 탓입니다.
   const agreed = parks.filter(p => sourcesAgree(p.per, p.kbPer) === true);
   const disputed = parks.filter(p => sourcesAgree(p.per, p.kbPer) === false);
-  const tight = agreed.filter(p => p.per < MIN_PARK_PER);
+
+  // **교차검증은 견줄 자료가 있을 때만 성립합니다.** 2026-11-24 에 KB 파생 파일을 전부 뺀 뒤
+  // `kbPer` 가 늘 null 이 되어 `agreed` 가 비었고, 이름 목록이 **조용히 사라졌습니다** —
+  // 그런데 글은 「두 자료가 같은 쪽을 가리키는 단지만 올렸다」를 계속 적고 있었습니다.
+  // 하지 않은 검증을 했다고 말한 것입니다(2026-11-26 에 잡음).
+  //
+  // 출처가 하나면 엇갈릴 일도 없습니다. 그때는 K-apt 신고값만으로 올리고, 글이 그렇게 적도록
+  // `crossChecked: false` 를 함께 넘깁니다.
+  const crossChecked = parks.some(p => p.kbPer != null);
+  const pool = crossChecked ? agreed : parks;
+  const tight = pool.filter(p => p.per < MIN_PARK_PER);
   const parking = parks.length ? {
     count: parks.length,
     under1: parks.filter(p => p.per < MIN_PARK_PER).length,
-    best: top(agreed.filter(p => p.per >= MIN_PARK_PER), p => p.per, 5),
+    best: top(pool.filter(p => p.per >= MIN_PARK_PER), p => p.per, 5),
     worst: bottom(tight, p => p.per, 5),
     noUnder: parks.filter(p => p.under === 0).length,
     disputed: disputed.length,
+    // 두 출처를 실제로 견줬는가. 글의 ※ 문구가 이 값에 달려 있습니다.
+    crossChecked,
   } : null;
 
   // ── 지하철 (국토부 공식 — 도보 시간 문자열 그대로)
@@ -182,7 +210,10 @@ export function guFacts(guName, data, opts = {}) {
     asOf: data.asOf || null,
     priceSource: data.priceSource || 'KB시세',
     priceNote: data.priceNote || null,
-    dongUnit: data.dongUnit || '개 단지',
+    priceMonths: data.priceMonths || null,   // 몇 개월 창인지 — 건수는 price.count(그 구의 것)를 씁니다
+    dongUnit,
+    // 실제로 쓴 걸름값. 본문이 **이 숫자를 그대로 적습니다** — 글과 셈이 어긋나지 않도록.
+    dongMin,
     minHouseholds: minHh,
     scale, price, age, rebuild, rent, parking,
     subway: subway.length ? { count: subway.length, lines: lines.sort(), kaptTotal: withKapt.length } : null,

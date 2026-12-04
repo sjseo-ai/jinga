@@ -62,10 +62,12 @@ npm run check               # Worker 3종 문법 검사
 | 앱 | PWA(홈 화면 설치·오프라인) | ⚠️ sw.js·manifest·아이콘이 배포본에 없어 404 | — | — |
 | 부동산 | **KB시세 기반 단지 검색**(예산·전용면적·단지 규모) | ✅ 브라우저가 KB 직접 조회 — Worker·키 불필요 | KB부동산 `api.kbland.kr`(**비공식**) | 조회 시 · 브라우저 24시간 보관 |
 
-**지역 지도 = KB시세 구·동 집계 (2026-09-11 변경)** — 국토부 실거래 API 키가 거부(403)되는 동안 지역 지도·법정동 순위를 KB시세로 채웁니다.
-- `npm run kb:gu`(`scripts/build-kb-gu.mjs`) → `site/public/kb-seoul-gu.json`. 서울 50세대 이상 아파트 약 4,400곳의 주택형별 KB 일반거래가를 전용 평당가로 환산해 세대수 가중평균(구·법정동별), 직전 집계(다른 KB 기준일) 대비 변동률 포함. 약 3분.
-- KB가 요청이 몰리면 일시 거부하므로 동시 3건 + 건별 재시도 + 실패분 순차 재조회. 80% 미만 성공이면 기존 파일을 덮지 않음.
-- 매주 월요일 작업(`weekly-report.bat`)이 보고서보다 먼저 실행. 배포 사이트에는 파일이 정적 자산이라 **재배포해야** 반영됨.
+**지역 지도 = 국토교통부 실거래 집계 (2026-11-20 교체)** — 실거래 API 키가 승인되어 KB시세를 걷어냈습니다.
+- `npm run trades:prices`(`scripts/build-trade-prices.mjs`) → `site/public/trade-gu-seoul.json`. 최근 3개월 실거래의 전용 평당가 **중앙값**(구·법정동별). 거래가 자치구 30건·법정동 10건 미만이면 싣지 않습니다.
+  KB 집계와 **같은 모양**으로 냅니다(화면 코드를 최소로 고치려고). 다만 `count` 의 뜻이 다릅니다 — KB 는 단지 수, 실거래는 **거래 건수**이고 `households` 는 아예 없어 `null` 입니다.
+- 전세가율은 `npm run rents:prices` → `site/public/rent-gu-seoul.json`(9KB, 지역 단위). 첫 화면은 단지별 파일(353KB)을 받지 않습니다(`npm run check:home` 이 지킵니다).
+- **주간 작업(`weekly-report.bat`)이 배포 전에 갱신합니다**(2026-11-26 부터). 배포 사이트에는 파일이 정적 자산이라 **재배포해야** 반영됨.
+- 옛 KB 경로: `npm run kb:gu`(`scripts/build-kb-gu.mjs`) → `data/kb-seoul-gu.json`. **자동 배치에서는 돌리지 않습니다**(KB 약관 — 매주 수천 건 수집). 견주어 볼 때만 손으로.
 - 국토부 키가 해결되면 `/trade/apt`(실거래)도 다시 쓸 수 있으나, 현재 페이지는 KB 집계만 읽음.
 
 **주간 보고서 메일 구독 (2026-09-14 추가)** — 사이트의 「보고서 구독」에서 누구나 신청 → 확인 메일 링크 클릭 → 매주 월요일 보고서 메일.
@@ -460,12 +462,13 @@ npm run check               # Worker 3종 문법 검사
   - 비교: 실행할 때마다 `reports/data/YYYY-MM-DD.json` 스냅샷을 남기고, 오늘 이전의 가장 최근 스냅샷과 비교
   - 자동 실행: Windows 작업 스케줄러 「진가 주간보고서」 — 매주 월요일 08:30, PC가 꺼져 있었으면 켜진 뒤 실행(`scripts/weekly-report.bat`, 기록은 `reports/weekly-report.log`).
     해제: PowerShell에서 `Unregister-ScheduledTask -TaskName "진가 주간보고서" -Confirm:$false`
-  - 주간 작업 3단계: `scripts/build-kb-gu.mjs`(KB 지역시세 집계) → `scripts/weekly-report.mjs`(보고서) → `scripts/deploy-vercel.mjs`(Vercel 재배포).
+  - 주간 작업(2026-11-26 부터 9단계): `refresh-trades.mjs`(매매 갱신) → `build-rents.mjs --refresh`(전월세 갱신) → `match-trades.mjs`(짝짓기) → `build-trade-prices.mjs`(추정 시세) → `build-rent-prices.mjs`(전세가율) → `build-decision.mjs`(색인) → `weekly-report.mjs`(보고서) → `deploy-vercel.mjs`(재배포) → `send-weekly-mail.mjs`(메일).
+    그 전에는 **갱신 없이 배포만** 해서 매주 묵은 자료를 다시 올리고 있었습니다. 자료 단계가 중간에 실패하면 **배포를 건너뜁니다** — 반쯤 갱신된 자료를 올리는 것보다 지난 배포를 두는 쪽이 낫습니다(보고서·메일은 계속).
     재배포는 Vercel 로그인이 돼 있을 때만 실행하고, 로그아웃 상태면 로그를 남기고 건너뜁니다(보고서 생성은 계속). 수동 실행은 `npm run deploy:vercel:auto`.
   - Vercel 배포: `npm run deploy:vercel`(= `vercel deploy site/public --prod --yes`). 최초 1회 로그인 필요 — **`.\scripts\vercel-login.cmd`로 할 것**.
     이 PC 이름("서신준PC")이 한글이라 Vercel CLI가 로그인·토큰 갱신 헤더(User-Agent)에 넣다가 `Cannot convert argument to a ByteString` 오류가 남.
     `scripts/ascii-hostname.cjs`를 `NODE_OPTIONS=--require`로 먼저 불러와 그 프로세스 안에서만 컴퓨터 이름을 `JINGA-PC`로 바꿔 해결(Windows PC 이름은 그대로). `deploy-vercel.mjs`도 같은 패치를 씀.
-    PowerShell에서 `npx` 가 실행 정책으로 막히면 `npx.cmd` 를 쓰면 됨. 사이트가 정적 파일이라 매주 갱신되는 `kb-seoul-gu.json`을 반영하려면 재배포가 필요합니다.
+    PowerShell에서 `npx` 가 실행 정책으로 막히면 `npx.cmd` 를 쓰면 됨. 사이트가 정적 파일이라 매주 갱신되는 집계(`trade-gu-seoul.json` · `trade-price-seoul.json` · `rent-gu-seoul.json` · `rent-price-seoul.json` · `decision-index.json`)를 반영하려면 재배포가 필요합니다.
     `site/public/vercel.json`은 index.html·sw.js·.mjs·.json 을 no-cache 로 주고 .mjs 를 JavaScript 로 내보냅니다. `.assetsignore`는 Cloudflare 배포 시 Vercel 파일을 제외합니다.
   - KB·ECOS·구글 뉴스가 국내 접속에서 안정적이라 Cloudflare Cron이 아니라 이 PC에서 돌립니다.
 

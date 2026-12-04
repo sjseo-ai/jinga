@@ -8,6 +8,8 @@ import assert from 'node:assert/strict';
 import {
   toRent, parseRents, isJeonse, isWolse, isMarketJeonse, rentKey, areaKey,
   jeonseByArea, jeonseRatio, cutYM, RATIO_MIN, RATIO_MAX,
+  isMarketWolse, conversionRate, conversionByArea, CONV_MIN, CONV_MAX,
+  renewalRise, renewalStats, RENEW_CAP_PCT,
 } from './_rents.mjs';
 import { mergeRefresh } from './_trades.mjs';
 import { build, MIN_N } from './build-rent-prices.mjs';
@@ -219,6 +221,143 @@ test('셈은 전세·월세·신규를 따로 센다', () => {
 });
 
 // 매매와 같은 합치기 규칙을 쓰지만, 열쇠는 보증금·월세를 **둘 다** 봐야 합니다.
+// ── 전월세전환율 ───────────────────────────────────────────────────────────
+// 분모는 **보증금의 차이**입니다. 전세금을 그대로 분모에 넣으면(= 월세 보증금을 빼지 않으면)
+// 반전세에서 전환율이 크게 낮게 나옵니다. 그 실수가 가장 그럴싸해 보입니다.
+test('전월세전환율 — 분모는 보증금의 차이다', () => {
+  // 전세 5억, 월세 보증금 1억 + 월 150만원 → 차액 4억에 연 1,800만원 = 4.5%
+  const { rate, why } = conversionRate(150, 10000, 50000);
+  assert.equal(why, null);
+  assert.equal(rate, 4.5);
+  // 월세 보증금을 빼지 않으면 150*12/50000 = 3.6% 로 낮게 나옵니다 — 그 값이 아니어야 합니다
+  assert.notEqual(rate, 3.6);
+});
+
+test('월세 보증금이 전세금 이상이면 환산하지 않는다 — 0 이 아니다', () => {
+  const r = conversionRate(100, 50000, 50000);
+  assert.equal(r.rate, null, '차액이 0 이면 나눌 수 없습니다');
+  assert.match(r.why, /이상입니다/);
+  const r2 = conversionRate(100, 60000, 50000);
+  assert.equal(r2.rate, null);
+  // 전세 계약(월세 0)은 전환율을 낼 대상이 아닙니다
+  assert.equal(conversionRate(0, 10000, 50000).rate, null);
+  assert.match(conversionRate(0, 10000, 50000).why, /전세 계약/);
+});
+
+test('전환율이 말이 되는 범위를 벗어나면 버리고 왜 버렸는지 말한다', () => {
+  // 단위를 원으로 넣으면(월세 1,500,000) 터무니없이 큰 값이 됩니다
+  const big = conversionRate(1500000, 10000, 50000);
+  assert.equal(big.rate, null);
+  assert.match(big.why, /이상치/);
+  // 반대로 월세를 만원이 아니라 억 단위로 넣으면 0 에 가깝게 나옵니다
+  const small = conversionRate(0.1, 10000, 50000);
+  assert.equal(small.rate, null);
+  assert.match(small.why, /단위가 어긋난/);
+  assert.ok(CONV_MIN < CONV_MAX);
+});
+
+test('전환율에는 신규 계약만 쓴다 — 양쪽 다', () => {
+  // 갱신 월세는 상한제에 묶여 분자가 눌립니다. 서울 실측: 갱신 3.94% vs 신규 4.80%.
+  assert.equal(isMarketWolse({ monthly: 160, type: '신규' }), true);
+  assert.equal(isMarketWolse({ monthly: 160, type: '갱신' }), false);
+  assert.equal(isMarketWolse({ monthly: 0, type: '신규' }), false, '전세는 월세가 아닙니다');
+
+  const xml = wrap(
+    전세({ deposit: '50,000', dealDay: '01' }),
+    전세({ deposit: '50,000', dealDay: '02' }),
+    전세({ deposit: '50,000', dealDay: '03' }),
+    // 신규 월세 3건 — 보증금 1억 + 월 150 → 4.5%
+    item({ deposit: '10,000', monthlyRent: '150', contractType: '신규', dealDay: '04' }),
+    item({ deposit: '10,000', monthlyRent: '150', contractType: '신규', dealDay: '05' }),
+    item({ deposit: '10,000', monthlyRent: '150', contractType: '신규', dealDay: '06' }),
+    // 갱신 월세 — 눌린 값. 섞이면 중앙값이 내려갑니다
+    item({ deposit: '10,000', monthlyRent: '50', contractType: '갱신', dealDay: '07' }),
+    item({ deposit: '10,000', monthlyRent: '50', contractType: '갱신', dealDay: '08' }),
+    item({ deposit: '10,000', monthlyRent: '50', contractType: '갱신', dealDay: '09' }),
+  );
+  const { rents } = parseRents(xml, '강동구');
+  const { cells } = conversionByArea(rents, { minN: 3, minJeonseN: 3 });
+  assert.equal(cells.length, 1);
+  assert.equal(cells[0].n, 3, '신규 월세 3건만 썼습니다');
+  assert.equal(cells[0].rate, 4.5, '갱신이 섞였다면 4.5 보다 낮게 나옵니다');
+  assert.equal(cells[0].jeonse, 50000, '분모로 쓴 전세 보증금을 남겨야 따질 수 있습니다');
+});
+
+test('전환율도 표본을 지킨다 — 분자와 **분모 양쪽**', () => {
+  // 전세 1건으로 만든 중앙값을 분모로 쓰면 전환율이 그 한 건에 통째로 끌려갑니다
+  const thinJeonse = wrap(
+    전세({ deposit: '50,000' }),                                              // 전세 1건뿐
+    item({ deposit: '10,000', monthlyRent: '150', contractType: '신규', dealDay: '04' }),
+    item({ deposit: '10,000', monthlyRent: '150', contractType: '신규', dealDay: '05' }),
+    item({ deposit: '10,000', monthlyRent: '150', contractType: '신규', dealDay: '06' }),
+  );
+  const a = conversionByArea(parseRents(thinJeonse, '강동구').rents, { minN: 3, minJeonseN: 3 });
+  assert.equal(a.cells.length, 0, '분모 표본이 얄팍하면 내지 않습니다');
+  assert.equal(a.skipped.thinJeonse, 1);
+
+  const thinWolse = wrap(
+    전세({ deposit: '50,000', dealDay: '01' }), 전세({ deposit: '50,000', dealDay: '02' }), 전세({ deposit: '50,000', dealDay: '03' }),
+    item({ deposit: '10,000', monthlyRent: '150', contractType: '신규', dealDay: '04' }),
+  );
+  const b = conversionByArea(parseRents(thinWolse, '강동구').rents, { minN: 3, minJeonseN: 3 });
+  assert.equal(b.cells.length, 0, '분자 표본이 얄팍해도 내지 않습니다');
+  assert.equal(b.skipped.thin, 1);
+});
+
+// ── 갱신 보증금 인상률 ─────────────────────────────────────────────────────
+test('갱신 인상률 — 전세→전세 갱신만 본다', () => {
+  const r = n => ({ type: '갱신', monthly: 0, deposit: 52500, preDeposit: 50000, ...n });
+  assert.equal(renewalRise(r()).rise, 5, '(52,500−50,000)/50,000 = 5%');
+  // 월세가 섞이면 보증금만 견주는 것이 뜻이 없습니다 — 보증금 낮추고 월세 올린 반전세 전환이
+  // 「인상률 −30%」로 나옵니다
+  assert.equal(renewalRise(r({ monthly: 100 })).rise, null);
+  assert.match(renewalRise(r({ monthly: 100 })).why, /월세 계약/);
+  assert.equal(renewalRise(r({ preMonthly: 80 })).rise, null, '종전이 월세였으면 못 견줍니다');
+  assert.equal(renewalRise(r({ preDeposit: null })).rise, null, '종전 보증금이 없으면 못 셉니다');
+  assert.equal(renewalRise({ ...r(), type: '신규' }).rise, null, '신규는 올릴 종전 값이 없습니다');
+  // 종전 월세가 **빈 값(null)** 이면 종전이 전세였다는 뜻입니다 — API 가 0 을 보내지 않습니다
+  assert.equal(renewalRise(r({ preMonthly: null })).rise, 5);
+  assert.equal(renewalRise(r({ preMonthly: 0 })).rise, 5);
+});
+
+test('갱신 인상률은 갱신요구권을 쓴 건과 안 쓴 건을 가른다', () => {
+  // 상한제(5%)는 **갱신요구권을 쓴 경우에만** 걸립니다. 둘을 합치면 전혀 다른 두 처지가
+  // 한 숫자에 뭉개집니다. 서울 실측: 사용 99.7% 가 5% 이내, 표시 없음은 59.2% 뿐.
+  const mk = (pre, now, right) => ({ type: '갱신', monthly: 0, preMonthly: null,
+    preDeposit: pre, deposit: now, renewRight: right, date: '2026-10-01' });
+  const st = renewalStats([
+    mk(50000, 52500, true),      // +5.0  권리 사용
+    mk(50000, 51000, true),      // +2.0  권리 사용
+    mk(50000, 60000, null),      // +20.0 표시 없음
+    mk(50000, 51000, null),      // +2.0  표시 없음
+  ]);
+  assert.equal(st.n, 4);
+  assert.equal(st.used.n, 2);
+  assert.equal(st.agreed.n, 2);
+  assert.equal(st.used.withinCapPct, 100, '권리 사용 2건 모두 5% 이내');
+  assert.equal(st.agreed.withinCapPct, 50, '표시 없음은 절반만');
+  assert.equal(st.agreed.over10Pct, 50);
+  assert.equal(st.usedSharePct, 50);
+  assert.equal(RENEW_CAP_PCT, 5);
+});
+
+test('상한 판정은 반올림 **전** 값으로 한다', () => {
+  // 5.04% 를 소수 첫째자리로 접으면 5.0% 이 되어 상한 안으로 들어옵니다.
+  // 그러면 「권리 사용 건의 100% 가 5% 이내」라는, 자료가 받쳐 주지 않는 말이 됩니다
+  // (서울 실측에서는 97건이 넘습니다 — 99.7%).
+  const over = { type: '갱신', monthly: 0, preMonthly: null,
+    preDeposit: 50000, deposit: 52520, renewRight: true, date: '2026-10-01' };   // +5.04%
+  assert.equal(renewalRise(over).rise, 5, '보여 줄 값은 접습니다');
+  assert.ok(renewalRise(over).exact > 5, '가를 때 쓰는 값은 접지 않습니다');
+  const st = renewalStats([over]);
+  assert.equal(st.used.withinCapPct, 0, '5.04% 는 상한을 넘은 것으로 세야 합니다');
+});
+
+test('갱신 자료가 없으면 null — 빈 집계를 만들지 않는다', () => {
+  assert.equal(renewalStats([]), null);
+  assert.equal(renewalStats([{ type: '신규', monthly: 0, deposit: 50000 }]), null);
+});
+
 test('합치기 열쇠는 보증금과 월세를 둘 다 본다', () => {
   const a = { seq: 'S1', date: '2026-10-01', deposit: 65000, monthly: 0, area: 58.46, floor: 3 };
   const b = { ...a, monthly: 100 };

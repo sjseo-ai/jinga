@@ -496,7 +496,42 @@ async function boot() {
   for (const g of gus) { const o = el('option', null, g); o.value = g; gu.append(o); }
 
   restore();
+  fromUrl();                 // 주소로 지목해 온 단지가 있으면 그것이 이깁니다
   renderReport(null);
+}
+
+/**
+ * 첫 화면 통합검색에서 넘어온 단지를 집어 줍니다 — `/decision/?c=<kaptCode>&a=<전용㎡>`
+ *
+ * 선택칸이 서로 물려 있어(자치구 → 단지 → 평형) 값만 넣으면 아래가 안 채워집니다.
+ * 그래서 사람이 고른 것과 **똑같이** change 를 하나씩 일으킵니다.
+ * 코드가 색인에 없으면(갱신 중이거나 오래된 링크) 조용히 아무것도 하지 않습니다 —
+ * 엉뚱한 단지를 집는 것보다 안 집는 쪽이 낫습니다.
+ */
+function fromUrl() {
+  let code, area;
+  try {
+    const u = new URLSearchParams(location.search);
+    code = u.get('c'); area = u.get('a');
+  } catch { return; }
+  if (!code || !IDX) return;
+  const c = IDX.complexes.find(x => x.id === code);
+  if (!c) return;
+
+  const fire = (sel, value) => {
+    const e = $(sel);
+    if (!e) return false;
+    e.value = value;
+    e.dispatchEvent(new Event('change', { bubbles: true }));
+    return e.value === value;
+  };
+  if (!fire('#gu', c.gu)) return;
+  if (!fire('#name', c.id)) return;
+  if (area && c.areas.some(a => String(a.m2) === String(area))) fire('#area', String(area));
+
+  // 주소로 지목해 왔으면 **보고서가 바로 보여야** 합니다
+  const box = $('#metric');
+  if (box && box.scrollIntoView) setTimeout(() => box.scrollIntoView({ behavior: 'smooth', block: 'start' }), 60);
 }
 
 // ── 단지 고르기 ─────────────────────────────────────────────────────────────

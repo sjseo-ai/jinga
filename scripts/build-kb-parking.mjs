@@ -1,4 +1,4 @@
-// KB부동산이 보는 주차 대수 모으기 → site/public/kb-{지역}-parking.json
+// KB부동산이 보는 주차 대수 모으기 → data/work/kb-{지역}-parking.json  (**배포되지 않는 내부본**)
 //
 //   node scripts/build-kb-parking.mjs            서울
 //   node scripts/build-kb-parking.mjs gyeonggi   경기
@@ -8,15 +8,27 @@
 // 강동구 K-apt 보유 56곳을 맞춰 보니 30곳(54%)이 수치가 달랐고, 한쪽이 일방적으로 큰 것도 아니었습니다
 // (고덕주공9단지는 거꾸로 K-apt 1.21 · KB 0.51).
 //
-// 어느 쪽이 맞는지는 우리가 가릴 수 없습니다. 그래서 **두 숫자를 나란히 싣고 읽는 사람이 판단하도록** 합니다.
-// 단지 이름을 짚는 목록(「주차 빠듯한 곳」)은 두 출처가 같은 쪽을 가리킬 때만 올립니다 — _pages.mjs 참고.
+// 어느 쪽이 맞는지는 우리가 가릴 수 없습니다. 그래서 **두 숫자를 나란히 싣고 읽는 사람이 판단하도록** 하려 했습니다.
+//
+// 2026-11-24 — 그 방침을 거뒀습니다. KB 파생물은 site/public 에서 전부 뺐고
+// (smoke-no-unlicensed.mjs 「교체로 빠진 KB 파생 파일이 되살아나지 않았다」), 주차는 K-apt 신고값만 씁니다.
+// **이 스크립트의 결과를 사이트에서 읽는 곳은 이제 없습니다.** _pages.mjs 와 post-draft.mjs 는
+// 파일이 없으면 그 대조만 빠지도록 되어 있어, 없는 채로 두는 것이 맞는 상태입니다.
+//
+// 2026-11-26 — 그런데 출력 경로가 site/public 이어서, 이 스크립트를 한 번 돌리면
+// ㉮ 금지된 파일이 배포 폴더에 되살아나 테스트가 깨지고,
+// ㉯ 다음 build-pages 가 KB 주차 숫자를 **단지 페이지 본문에 찍고**(_pages.mjs 203·227행),
+// ㉰ weekly-report.bat 이 그것을 무인으로 배포합니다.
+// 그래서 출력을 **data/work/ (git·배포 모두 제외)** 로 옮겼습니다. 두 출처가 얼마나 엇갈리는지
+// 다시 재 보고 싶을 때를 위해 스크립트는 남겨 둡니다 — 결과는 사람이 보는 내부 근거일 뿐입니다.
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createKbClient, runPool } from '../site/public/jinga-kb.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
-const PUB = path.join(ROOT, 'site', 'public');
+const PUB = path.join(ROOT, 'site', 'public');       // 읽기만 — 단지 목록·K-apt 를 여기서 봅니다
+const WORK = path.join(ROOT, 'data', 'work');        // 쓰기 — **배포되지 않는 곳**(.gitignore `data/work/`)
 const UA = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0 Safari/537.36';
 const log = m => console.log(`[${new Date().toLocaleTimeString('ko-KR', { hour12: false })}] ${m}`);
 const sleep = ms => new Promise(r => setTimeout(r, ms));
@@ -86,11 +98,13 @@ async function main() {
     compared: { both, differ, flip },
     byComplex,
   };
-  fs.writeFileSync(path.join(PUB, R.out), JSON.stringify(out));
+  // 배포 폴더에 쓰지 않습니다 — 이유는 머리말 참고.
+  fs.mkdirSync(WORK, { recursive: true });
+  fs.writeFileSync(path.join(WORK, R.out), JSON.stringify(out));
 
   log(`완료 — ${got.length}곳 · 실패 ${targets.length - got.length}곳 · ${Math.round((Date.now() - t0) / 1000)}초`);
   log(`  두 출처 다 있는 ${both}곳 중 대수가 다른 곳 ${differ}곳(${Math.round(differ / both * 100)}%), 「세대당 1대」 판정이 엇갈리는 곳 ${flip}곳`);
-  log(`  → ${R.out}`);
+  log(`  → data/work/${R.out} (내부본 — 사이트에서 읽지 않습니다)`);
   return out;
 }
 

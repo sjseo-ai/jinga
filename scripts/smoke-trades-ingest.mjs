@@ -90,7 +90,7 @@ test('평 환산', () => {
 // ── 단지 맞추기(match-trades.mjs) ────────────────────────────────────────────
 // 실거래에는 K-apt 단지코드가 없어 이름+법정동으로 맞춥니다. **틀리게 붙이면 남의 단지 가격이 나갑니다.**
 // 그래서 「못 맞춤」은 괜찮지만 「잘못 맞춤」은 안 됩니다 — 애매하면 포기하는 쪽을 지킵니다.
-import { normName, looseName, buildIndex, matchOne } from './match-trades.mjs';
+import { normName, looseName, buildIndex, matchOne, crossCheck, report } from './match-trades.mjs';
 
 test('이름 고르기 — 실제로 어긋났던 것들', () => {
   assert.equal(normName('상계주공7(고층)'), normName('상계주공7단지'));
@@ -117,12 +117,104 @@ test('애매하면 붙이지 않는다', () => {
   assert.equal(matchOne({ name: '중계그린', dong: '상계동' }, index).status, 'miss', '법정동이 다르면 다른 단지');
 });
 
+test('N차와 N단지를 같게 다룬다', () => {
+  // 2026-11-26 — 「단지」만 떼고 「차」는 안 떼서, 공식 목록의 「신성둔촌미소지움1차」가
+  // 실거래의 「신성둔촌미소지움1」과 엄격한 열쇠로 안 맞고 느슨한 열쇠로 내려갔습니다.
+  // 거기서 1차·2차가 한 열쇠에 모여 **겹침으로 버려졌습니다.** 분명한 짝이 11곳 그렇게 빠졌습니다.
+  assert.equal(normName('신성둔촌미소지움1'), normName('신성둔촌미소지움1차'));
+  assert.equal(normName('중계현대2'), normName('중계현대2차'));
+  assert.equal(normName('가락우성2'), normName('가락우성2차아파트'));
+  // 차수가 **다르면** 여전히 다른 단지여야 합니다 — 숫자를 지우는 것이 아니라 꼬리말만 지웁니다
+  assert.notEqual(normName('중계건영2차'), normName('중계건영3차'));
+});
+
+test('공식 단지목록을 기준으로 삼으면 KB 목록에 없는 단지도 붙는다', () => {
+  // 2026-11-26 까지 색인은 kapt-seoul.json(KB id 로 열림) 하나로만 만들어서, **KB 목록이 상한**이었습니다.
+  // 세이지움태릉입구역(묵동 278건)은 공식 목록에 있는데도 KB 쪽에 없어 영원히 못 붙었습니다.
+  const kapt = { '1': { code: 'A1', kaptName: '중계그린', households: 500 } };
+  const kb = [[1, '중계그린', '노원구', '중계동']];
+  const official = {
+    A1: { name: '중계그린', gu: '노원구', dong: '중계동' },
+    A9: { name: '세이지움태릉입구역', gu: '중랑구', dong: '묵동' },   // KB 목록에 없는 단지
+  };
+
+  const old = buildIndex(kapt, kb);                       // 공식 목록 없이 — 예전 방식
+  assert.equal(matchOne({ name: '세이지움태릉입구역', gu: '중랑구', dong: '묵동' }, old).status, 'miss',
+    'KB 목록만으로는 못 붙는 것이 맞습니다');
+
+  const neu = buildIndex(kapt, kb, official);
+  const hit = matchOne({ name: '세이지움태릉입구역', gu: '중랑구', dong: '묵동' }, neu);
+  assert.equal(hit.status, 'ok');
+  assert.equal(hit.hit.code, 'A9');
+  assert.equal(hit.hit.kbId, null, 'KB 목록에 없으므로 KB id 는 없습니다 — 그래도 붙어야 합니다');
+});
+
+test('공식 이름에 지역명이 붙어 있어도 별칭으로 붙는다', () => {
+  // 공식 목록은 「잠실리센츠」·「개봉한마을」·「고척벽산블루밍」으로 싣고,
+  // 실거래는 「리센츠」·「한마을」·「벽산블루밍」으로 들어옵니다.
+  // 공식 목록만 보면 **지금 붙어 있는 210곳이 빠집니다**(리센츠 174건·파크리오 162건 등).
+  const kapt = { '7': { code: 'A7', kaptName: '잠실리센츠', households: 5563 } };
+  const kb = [[7, '리센츠', '송파구', '잠실동']];
+  const official = { A7: { name: '잠실리센츠', gu: '송파구', dong: '잠실동' } };
+  const index = buildIndex(kapt, kb, official);
+
+  for (const nm of ['리센츠', '잠실리센츠']) {
+    const r = matchOne({ name: nm, gu: '송파구', dong: '잠실동' }, index);
+    assert.equal(r.status, 'ok', `"${nm}" 으로도 붙어야 합니다`);
+    assert.equal(r.hit.code, 'A7');
+  }
+});
+
+test('자치구가 어긋나면 붙이지 않는다', () => {
+  // build-pages.mjs 가 2026-11-20 에 이미 넣은 검산입니다(압구정 한양5차에 쌍문한양5차가 붙어 있었음).
+  // 단지 페이지는 그 문을 지나는데 /decision 으로 가는 경로는 안 지나서, 어긋난 6행이
+  // 「가양7단지(강서구 가양동)」 이름으로 **도봉구 창동 가격**을 배포하고 있었습니다.
+  const kapt = { '5': { code: 'A5', kaptName: '주공17단지', households: 900 } };
+  // KB 가 보는 법정동이 창동 — 공식 목록은 같은 code 를 강서구 가양동으로 봅니다
+  const kb = [[5, '주공17단지', '도봉구', '창동']];
+  const official = { A5: { name: '가양7단지', gu: '강서구', dong: '가양동' } };
+  const index = buildIndex(kapt, kb, official);
+
+  const r = matchOne({ name: '주공17단지', gu: '도봉구', dong: '창동' }, index);
+  assert.equal(r.status, 'crossgu', '자치구가 다르면 붙이지 않습니다');
+  assert.equal(r.hit, null);
+  assert.equal(r.wrong.code, 'A5', '무엇에 붙으려 했는지는 남겨서 셀 수 있게 합니다');
+
+  // 'miss' 로 뭉개지 않습니다 — 조용히 사라지면 다음 사람이 또 못 봅니다
+  assert.notEqual(r.status, 'miss');
+
+  // 자치구를 모르면 검산할 것이 없으므로 통과시킵니다(옛 테스트의 {name, dong} 호출)
+  assert.equal(crossCheck({ name: '아무개', dong: '창동' }, index.byCode.get('A5')), true);
+});
+
+test('짝 목록은 kaptCode 를 신원으로 쓴다', () => {
+  // 열쇠를 KB id 에서 kaptCode 로 바꿨습니다 — KB 목록에 없는 단지에는 KB id 가 아예 없습니다.
+  // KB id 는 「있으면 좋은 값」으로 셋째 자리에 남깁니다(단지 페이지가 KB 목록으로 돌기 때문).
+  const trades = [
+    { seq: '11320-1', name: '중계그린', gu: '노원구', dong: '중계동', date: '2026-11-03', amount: 50000, area: 59, floor: 5 },
+    { seq: '11320-9', name: '세이지움태릉입구역', gu: '중랑구', dong: '묵동', date: '2026-11-04', amount: 90000, area: 84, floor: 9 },
+  ];
+  const kapt = { '1': { code: 'A1', kaptName: '중계그린', households: 500 } };
+  const kb = [[1, '중계그린', '노원구', '중계동']];
+  const official = {
+    A1: { name: '중계그린', gu: '노원구', dong: '중계동' },
+    A9: { name: '세이지움태릉입구역', gu: '중랑구', dong: '묵동' },
+  };
+  const r = report(trades, kapt, kb, official);
+  assert.equal(r.officialBased, true);
+  assert.equal(r.kaptComplexes, 2, '분모는 공식 목록입니다 — KB 목록이 아닙니다');
+  const byCode = new Map(r.pairs.map(x => [x[1], x]));
+  assert.ok(byCode.has('A1') && byCode.has('A9'), '둘 다 붙어야 합니다');
+  assert.equal(byCode.get('A1')[2], '1', 'KB 목록에 있으면 KB id 를 함께 남깁니다');
+  assert.equal(byCode.get('A9')[2], null, 'KB 목록에 없으면 null — 그래도 짝은 남습니다');
+});
+
 // ── 일별 갱신(refresh-trades.mjs) ────────────────────────────────────────────
 // 갱신은 **조용히 자료를 망가뜨리기 쉬운** 일입니다. 셋을 못 지키면 눈에 띄지 않게 틀립니다.
 //   ① 다시 받은 달을 통째로 갈지 않으면 그동안 해제된 허위 고가가 영원히 남습니다.
 //   ② 실패한 조회를 0건으로 치면 멀쩡한 달이 지워집니다.
 //   ③ stats 가 trades 와 어긋나면 「몇 건이 왜 없는지」를 더는 알 수 없습니다.
-import { monthOf, cellOf, tradeKey, diffTrades, mergeRefresh } from './_trades.mjs';
+import { monthOf, cellOf, tradeKey, diffTrades, mergeRefresh, latestMonthWithData } from './_trades.mjs';
 import { pushHistory, DEFAULT_WINDOW } from './refresh-trades.mjs';
 
 const tr = (over = {}) => ({
@@ -131,6 +223,27 @@ const tr = (over = {}) => ({
 });
 const okStat = (gu, ym, kept, over = {}) => ({ gu, ym, ok: true, total: kept, kept, cancelled: 0, broken: 0, ...over });
 const errStat = (gu, ym, error) => ({ gu, ym, ok: false, error });
+
+test('기준월은 **자료가 있는** 가장 최근 달이다', () => {
+  // 2026-12-01 에 실제로 터진 일입니다. 갱신은 12월을 조회하고 `months[0]` 에 202612 를 넣는데
+  // 12월 거래는 **0건**이었습니다(신고 기한이 계약일로부터 30일이라 달이 바뀐 직후엔 정상).
+  // 그 빈 달을 기준월로 잡으면
+  //   ① 자료가 없는 달을 「기준월 2026.12」로 화면·글에 적고,
+  //   ② 「최근 3개월」 창이 한 달 밀려 멀쩡한 달이 빠집니다 —
+  //      실측 10·11·12월 6,585건 대 9·10·11월 10,040건. 3분의 1이 날아갑니다.
+  const t = (date) => ({ seq: '1', date, amount: 50000, area: 59, floor: 5, gu: '노원구', dong: '중계동' });
+  assert.equal(latestMonthWithData([t('2026-10-05'), t('2026-11-20')]), '202611');
+  assert.equal(latestMonthWithData([t('2026-11-20'), t('2026-10-05')]), '202611', '순서와 무관해야 합니다');
+  assert.equal(latestMonthWithData([]), null, '거래가 없으면 null — 빈 문자열이나 오늘 날짜가 아닙니다');
+  // 빈 달이 months 에 들어 있어도 기준월로 뽑히지 않아야 합니다
+  const merged = mergeRefresh({
+    trades: [t('2026-11-20')],
+    stats: [{ gu: '노원구', ym: '202611', total: 1, kept: 1 }, { gu: '노원구', ym: '202612', total: 0, kept: 0 }],
+    results: [{ gu: '노원구', ym: '202611', ok: true }, { gu: '노원구', ym: '202612', ok: true }],
+  });
+  assert.equal(merged.months[0], '202612', 'months 는 **조회한** 달이라 빈 달도 들어옵니다');
+  assert.equal(latestMonthWithData(merged.trades), '202611', '기준월은 그 빈 달을 건너뜁니다');
+});
 
 test('달 열쇠', () => {
   assert.equal(monthOf(tr()), '202610');

@@ -92,6 +92,8 @@ export function buildIndex({ prices, kapt, rents = null }) {
       };
       const j = jeonseAt(a.area);
       if (j) { out.jr = j.ratio; out.jd = j.dep; out.jn = j.n; }   // 전세가율 · 보증금 중앙값(만원) · 쓴 건수
+      // 전월세전환율(연 %) — 월세 표본이 없는 칸에는 **아예 넣지 않습니다**(0 이 아닙니다)
+      if (j && j.cv != null) { out.cv = j.cv; out.cvN = j.cvN; }
       return out;
     });
     if (!areas.length) continue;
@@ -111,6 +113,7 @@ export function buildIndex({ prices, kapt, rents = null }) {
       complexes: rows.length,
       areas: rows.reduce((s, r) => s + r.areas.length, 0),
       withJeonse: rows.reduce((s, r) => s + r.areas.filter(a => a.jr != null).length, 0),
+      withConversion: rows.reduce((s, r) => s + r.areas.filter(a => a.cv != null).length, 0),
       skippedNoName: noName,
     },
     complexes: rows,
@@ -141,6 +144,7 @@ function run() {
   console.log(`decision-index.json  단지 ${idx.counts.complexes.toLocaleString('ko-KR')}곳 · 면적 ${idx.counts.areas.toLocaleString('ko-KR')}칸 · ${kb(OUT.index)}`);
   if (idx.counts.skippedNoName) console.log(`  공식 단지목록에 이름이 없어 뺀 곳 ${idx.counts.skippedNoName}곳`);
   console.log(`  전세가율이 실린 면적 칸 ${idx.counts.withJeonse.toLocaleString('ko-KR')}칸`);
+  console.log(`  전월세전환율이 실린 면적 칸 ${idx.counts.withConversion.toLocaleString('ko-KR')}칸`);
   console.log(`jinga-finance.mjs    ${kb(OUT.engine)} (scripts/_finance.mjs 복사)`);
   console.log(`jinga-report.mjs     ${kb(OUT.report)} (scripts/_report.mjs 복사)`);
   console.log(`jinga-report-compose.mjs ${kb(OUT.compose)} (scripts/_report-compose.mjs 복사)`);

@@ -11,7 +11,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { byComplex } from './_trades.mjs';
+import { byComplex, latestMonthWithData } from './_trades.mjs';
 import { buildIndex, buildFloorIndex, estimate } from './_avm.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -84,23 +84,30 @@ export function build({ trades, pairs, asOfYM }) {
   const byId = {};
   let areas = 0, priced = 0;
 
-  for (const [seq, kaptCode, id] of pairs) {
+  // **열쇠는 kaptCode 입니다**(2026-11-26). 예전에는 KB id 였는데, 공식 단지목록으로 색인을
+  // 바꾸면서 KB 목록에 없는 단지도 들어오게 됐습니다 — 그 단지에는 KB id 가 아예 없습니다.
+  // 단지 페이지(build-pages.mjs)는 아직 KB 목록으로 도니까, KB id → kaptCode 표를 함께 냅니다.
+  const byKbId = {};
+  for (const [seq, kaptCode, kbId] of pairs) {
     const c = complexes.get(seq);
-    if (!c) continue;
+    if (!c || !kaptCode) continue;
     const cells = mainAreas(c.trades).map(a => cell(estimate(trades, index, { seq, area: a, asOfYM, floors }), a)).filter(Boolean);
     if (!cells.length) continue;
     areas += cells.length;
     priced += cells.filter(x => x.amount).length;
-    byId[id] = { seq, kaptCode, areas: cells.sort((a, b) => a.area - b.area) };
+    byId[kaptCode] = { seq, kaptCode, kbId: kbId || null, areas: cells.sort((a, b) => a.area - b.area) };
+    if (kbId) byKbId[String(kbId)] = kaptCode;
   }
   return {
     generatedAt: new Date().toISOString(),
     asOfYM,
     source: '국토교통부 아파트 매매 실거래가(공공데이터포털 15126468) — 진가 자체 추정(J-AVM v2). 추정치이며 실거래가가 아닙니다.',
     model: 'docs/model-card.md',
-    counts: { complexes: Object.keys(byId).length, areas, priced },
+    counts: { complexes: Object.keys(byId).length, areas, priced, withKbId: Object.keys(byKbId).length },
     region: guPrices(trades, asOfYM),
+    keyedBy: 'kaptCode',          // 이 파일의 byComplex 열쇠가 무엇인지 — 읽는 쪽이 짐작하지 않도록
     byComplex: byId,
+    byKbId,                       // KB id → kaptCode (단지 페이지용)
   };
 }
 
@@ -130,7 +137,15 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
   let T, M;
   try { T = read('data/trades-seoul.json'); } catch { console.error('data/trades-seoul.json 이 없습니다 — npm run trades:seoul'); process.exit(1); }
   try { M = read('data/trade-match.json'); } catch { console.error('data/trade-match.json 이 없습니다 — node scripts/match-trades.mjs --save'); process.exit(1); }
-  const data = build({ trades: T.trades, pairs: M.pairs, asOfYM: T.months[0] });
+  // 기준월은 **자료가 있는 가장 최근 달**입니다 — 조회한 달(`months[0]`)이 아닙니다.
+  // 이유는 `latestMonthWithData` 주석 참고(달이 바뀐 직후 빈 달을 기준월로 잡는 사고).
+  const asOfYM = latestMonthWithData(T.trades);
+  if (!asOfYM) { console.error('거래가 한 건도 없습니다 — npm run trades:seoul 먼저'); process.exit(1); }
+  if (T.months[0] && asOfYM !== T.months[0]) {
+    console.log(`기준월 ${asOfYM} — 조회한 ${T.months[0]} 은 아직 신고가 없어 건너뜁니다`
+      + ' (달이 바뀐 직후에는 정상입니다)');
+  }
+  const data = build({ trades: T.trades, pairs: M.pairs, asOfYM });
   fs.writeFileSync(OUT, JSON.stringify(data));
   const GU_OUT = path.join(ROOT, 'site', 'public', 'trade-gu-seoul.json');
   fs.writeFileSync(GU_OUT, JSON.stringify(appShape(data.region, data.asOfYM)));

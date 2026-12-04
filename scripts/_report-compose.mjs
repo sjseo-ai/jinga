@@ -140,6 +140,19 @@ function sectionPrice({ area, index, model }) {
     }));
   }
 
+  // 전월세전환율 — 전세를 월세로 바꿀 때 연 몇 %인가. 월세 표본이 있는 칸에만 있습니다.
+  if (area.cv != null && index.rentSource) {
+    claims.push(claim({
+      label: '전월세전환율', value: area.cv, unit: '% (연)',
+      basis: 'fact', asOf, source: index.rentSource,
+      note: '전세 보증금을 월세로 바꿀 때 **보증금 차액**에 붙는 연 수익률입니다 — '
+        + '월세×12 ÷ (전세 보증금 − 월세 보증금). 신규 계약만 양쪽에 썼습니다: '
+        + '갱신 월세는 전월세상한제에 묶여 분자가 눌리고, 서울 전체로 재 보면 갱신 3.94% 대 신규 4.80% 로 갈립니다. '
+        + '이 값이 높으면 월세가 비싼 동네이고, 세입자에게는 전세가 유리합니다. 집주인에게는 거꾸로입니다',
+      extra: { n: area.cvN },
+    }));
+  }
+
   return { key: 'price', title: '② 추정 시세와 그 근거', claims };
 }
 

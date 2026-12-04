@@ -43,8 +43,11 @@ function loadRegion(key, say) {
   const kb = read(`kb-${key}-complexes.json`);
   // KB 가 보는 주차 — 국토부 신고값과 자주 다릅니다. 둘 다 싣기 위해 함께 읽습니다(없으면 그 줄만 빠집니다)
   // 실거래 기반 추정 시세(scripts/build-trade-prices.mjs) — 없으면 그 칸만 빠집니다
-  let tradePrice = {}, tradeAsOf = null, tradeRegion = null;
-  try { const tp = read('trade-price-' + key + '.json'); tradePrice = tp.byComplex || {}; tradeAsOf = tp.asOfYM; tradeRegion = tp.region || null; }
+  // 2026-11-26 — 이 파일의 byComplex 열쇠가 **KB id 에서 kaptCode 로** 바뀌었습니다.
+  // 여기는 KB 목록으로 도니까 tp.byKbId(KB id → kaptCode)를 거쳐 찾습니다.
+  // 옛 파일(byKbId 가 없는)도 읽히도록, 표가 없으면 KB id 를 그대로 열쇠로 씁니다.
+  let tradePrice = {}, tradeAsOf = null, tradeRegion = null, tradeByKb = null;
+  try { const tp = read('trade-price-' + key + '.json'); tradePrice = tp.byComplex || {}; tradeAsOf = tp.asOfYM; tradeRegion = tp.region || null; tradeByKb = tp.byKbId || null; }
   catch { say('trade-price-' + key + '.json 이 없습니다 — 실거래 시세 없이 만듭니다'); }
   let kbPark = {};
   try { kbPark = read(`kb-${key}-parking.json`).byComplex || {}; }
@@ -66,7 +69,10 @@ function loadRegion(key, say) {
       hall: c[10], approved: c[11], households: c[12], rentUnits: c[13],
       k: byComplex[String(c[0])] || null,
       kbPark: kbPark[String(c[0])] || null,
-      tradePrice: tradePrice[String(c[0])] ? { ...tradePrice[String(c[0])], asOfYM: tradeAsOf } : null,
+      tradePrice: (() => {
+        const k = tradeByKb ? tradeByKb[String(c[0])] : String(c[0]);
+        return k && tradePrice[k] ? { ...tradePrice[k], asOfYM: tradeAsOf } : null;
+      })(),
     }))
     .filter(r => r.k)
     .map(r => {
@@ -140,6 +146,62 @@ export async function buildPages({ quiet = false } = {}) {
   }
 
   write('/apt/', hubPage(groups, total).html);
+
+  // ── 통합검색 색인 (2026-12-03) ────────────────────────────────────────────
+  // 첫 화면의 검색창이 쓰는 파일입니다. **첫 그림에는 받지 않고** 첫 글자를 칠 때 받습니다 —
+  // 전세가율 때와 같은 규칙입니다(`npm run check:home` 이 지킵니다).
+  //
+  // 한 줄 = [이름, 자치구, 법정동, 주소슬러그, 보고서코드|0]
+  //   · 이름·법정동은 **공식 단지목록으로 바로잡은 값**입니다(위 official 대조를 지난 것).
+  //   · 보고서코드가 있으면 /decision/?c=<코드> 로, 없으면 /apt/<슬러그>/ 로 보냅니다.
+  //     1,951곳 중 보고서가 있는 곳은 1,513곳입니다 — 없는 곳을 색인에서 빼면
+  //     「고덕그라시움을 검색했는데 안 나온다」가 되므로 **빼지 않고 갈 곳만 달리** 합니다.
+  // 보고서가 있는 단지 — **공식 단지목록**에서 왔습니다(KB 목록과 상한이 다릅니다)
+  const report = (() => {
+    try {
+      const d = JSON.parse(fs.readFileSync(path.join(PUB, 'decision-index.json'), 'utf8'));
+      return new Map((d.complexes || []).map(c => [c.id, c]));
+    } catch { say('decision-index.json 이 없습니다 — 검색 결과는 전부 단지 페이지로 보냅니다'); return new Map(); }
+  })();
+
+  const rows = [];
+  const used = new Set();
+  // ㉮ 단지 페이지가 있는 곳 — 주소(slug)를 아는 유일한 자리
+  for (const R of regions) {
+    for (const r of R.withK) {
+      const slug = aptPath(r).replace(/^\/apt\//, '').replace(/\/$/, '');
+      const code = r.k && r.k.code && report.has(r.k.code) ? r.k.code : 0;
+      if (code) used.add(code);
+      rows.push([r.name, r.gu, r.dong, slug, code]);
+    }
+  }
+  // ㉯ 보고서만 있는 곳 — KB 목록에 없어 페이지가 없습니다. 빼면 검색에서 사라집니다
+  //    (④ 재색인으로 새로 붙은 703곳이 여기 들어옵니다 — 세이지움태릉입구역 같은)
+  let onlyReport = 0;
+  for (const [code, c] of report) {
+    if (used.has(code)) continue;
+    rows.push([c.name, c.gu, c.dong, 0, code]);
+    onlyReport++;
+  }
+  // 같은 글자로 시작하는 것끼리 몰려 있으면 앞에서부터 훑을 때 빨리 끝납니다
+  rows.sort((a, b) => a[0].localeCompare(b[0], 'ko'));
+
+  const index = {
+    generatedAt: new Date().toISOString(),
+    // 공개되는 자료 파일이라 **출처를 밝힙니다**(smoke-no-unlicensed 가 확인).
+    // 이름·자치구·법정동은 2,655줄 **전부** 공식 단지목록 값임을 재서 확인했습니다(2026-12-03).
+    source: '국토교통부 공동주택 단지목록(공공데이터포털 15057332, 이용허락범위 제한 없음) — 이름·자치구·법정동. '
+      + '주소 슬러그는 진가 단지 페이지의 주소, 보고서 코드는 K-apt 단지코드입니다. 시세·가격은 들어 있지 않습니다.',
+    note: '첫 화면 통합검색용. [이름, 자치구, 법정동, 주소슬러그, 보고서코드|0] — 코드가 0 이면 사업성 판단 보고서가 없는 단지입니다',
+    counts: { complexes: rows.length, withReport: rows.filter(r => r[4]).length,
+      withPage: rows.filter(r => r[3]).length, onlyReport },
+    rows,
+  };
+  fs.writeFileSync(path.join(PUB, 'search-index.json'), JSON.stringify(index));
+  say(`search-index.json — 단지 ${index.counts.complexes.toLocaleString('ko-KR')}곳`
+    + ` (보고서 ${index.counts.withReport.toLocaleString('ko-KR')} · 단지페이지 ${index.counts.withPage.toLocaleString('ko-KR')}`
+    + ` · 보고서만 있는 곳 ${onlyReport.toLocaleString('ko-KR')})`
+    + ` · ${Math.round(fs.statSync(path.join(PUB, 'search-index.json')).size / 1024)}KB`);
 
   // sitemap — 만든 페이지를 전부 넣습니다(검색엔진에 이 주소들이 있다고 알리는 유일한 길)
   fs.writeFileSync(path.join(PUB, 'sitemap.xml'), sitemap(paths));

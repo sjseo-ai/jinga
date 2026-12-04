@@ -161,7 +161,8 @@ export async function main(argv = process.argv.slice(2)) {
   log(`완료 — ${n(counts.rents)}건 · 단지 ${n(counts.complexes)}곳 · ${merged.months.length}개월 · ${mb}MB · ${Math.round((Date.now() - t0) / 1000)}초`);
   log(`  전세 ${n(counts.jeonse)} · 월세 ${n(counts.wolse)} · 그중 시세로 쓰는 신규 전세 ${n(counts.marketJeonse)}건`
     + ` (갱신 전세 ${n(counts.renewJeonse)}건은 상한제에 묶여 시세로 쓰지 않습니다)`);
-  log('  다음: npm run rents:prices');
+  log('  다음 — 전세가율은 **매매 추정가를 분모로** 쓰므로 그것이 먼저 나와 있어야 합니다:');
+  log('    npm run trades:match → trades:prices → rents:prices → build:decision');
   return { ...merged, counts, written: true };
 }
 

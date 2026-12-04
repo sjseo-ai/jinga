@@ -116,6 +116,51 @@ test('실제 색인이 만들어져 있고 모양이 맞다', () => {
   }
 });
 
+test('추정 시세 파일은 신원을 kaptCode 로 밝힌다', () => {
+  // 2026-11-26 — 열쇠를 KB id → kaptCode 로 바꿨습니다. 읽는 쪽이 짐작하지 않도록 파일이 스스로 밝힙니다.
+  const f = path.join(ROOT, 'site', 'public', 'trade-price-seoul.json');
+  if (!fs.existsSync(f)) return;                     // 아직 안 만들었으면 건너뜁니다
+  const j = JSON.parse(fs.readFileSync(f, 'utf8'));
+  assert.equal(j.keyedBy, 'kaptCode', 'byComplex 의 열쇠가 무엇인지 적혀 있어야 합니다');
+  assert.ok(j.byKbId && typeof j.byKbId === 'object', 'KB id → kaptCode 표가 있어야 단지 페이지가 돕니다');
+  const keys = Object.keys(j.byComplex);
+  assert.ok(keys.length > 0);
+  // kaptCode 는 A + 숫자 8자리 꼴입니다. KB id(숫자만)가 섞여 있으면 열쇠가 되돌아간 것입니다.
+  const notCode = keys.filter(k => !/^A\d+$/.test(k));
+  assert.deepEqual(notCode, [], `열쇠가 kaptCode 가 아닌 행: ${notCode.slice(0, 5).join(', ')}`);
+  // byKbId 가 가리키는 값은 실제로 byComplex 에 있어야 합니다
+  for (const code of Object.values(j.byKbId).slice(0, 50)) {
+    assert.ok(j.byComplex[code], `byKbId 가 없는 단지(${code})를 가리킵니다`);
+  }
+});
+
+test('검색 색인에 남의 자치구 이름으로 나가는 행이 없다', () => {
+  // 2026-11-26 에 실제로 **6행이 그렇게 나가 있었습니다** — 「가양7단지(강서구 가양동)」 이름으로
+  // 도봉구 창동 가격을 보여 주고 있었습니다. 이름·주소는 공식 목록에서, 가격은 실거래에서
+  // 각각 오는데 그 둘이 같은 단지인지 아무도 검산하지 않았습니다.
+  //
+  // 짝짓기(match-trades.mjs crossCheck)가 막지만, **배포되는 파일을 직접 봐야** 묵은 파일을 잡습니다.
+  const idx = path.join(ROOT, 'site', 'public', 'decision-index.json');
+  const tradesF = path.join(ROOT, 'data', 'trades-seoul.json');
+  const matchF = path.join(ROOT, 'data', 'trade-match.json');
+  // 원자료는 저장소에 없습니다(13MB·gitignore) — 가진 기계에서만 돌고 CI 에서는 건너뜁니다
+  if (![idx, tradesF, matchF].every(f => fs.existsSync(f))) return;
+
+  const D = JSON.parse(fs.readFileSync(idx, 'utf8'));
+  const M = JSON.parse(fs.readFileSync(matchF, 'utf8'));
+  const T = JSON.parse(fs.readFileSync(tradesF, 'utf8'));
+  const where = new Map();
+  for (const t of T.trades) if (t.seq && !where.has(t.seq)) where.set(t.seq, { gu: t.gu, dong: t.dong, name: t.name });
+  const seqOf = new Map(M.pairs.map(x => [String(x[1]), x[0]]));
+
+  const bad = [];
+  for (const r of D.complexes) {
+    const w = where.get(seqOf.get(String(r.id)));
+    if (w && w.gu !== r.gu) bad.push(`"${r.name}"(${r.gu}) ← 가격은 ${w.gu} "${w.name}"`);
+  }
+  assert.deepEqual(bad, [], `남의 자치구 이름으로 나가는 행 ${bad.length}곳: ${bad.slice(0, 4).join(' / ')}`);
+});
+
 test('페이지에 여덟 칸이 모두 있다', () => {
   const html = read(PAGE);
   // 계획서 screen_design.components

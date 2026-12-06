@@ -115,7 +115,10 @@ export async function main(argv = process.argv.slice(2)) {
   const mb = (fs.statSync(FILE).size / 1048576).toFixed(1);
   log(`완료 — 거래 ${n(merged.counts.trades)}건 · 단지 ${n(merged.counts.complexes)}곳 · ${merged.months.length}개월`
     + ` · ${mb}MB · ${Math.round((Date.now() - t0) / 1000)}초`);
-  log('  다음: npm run trades:match → npm run trades:prices → npm run build:decision');
+  log('  다음 — 주간 작업(scripts/weekly-report.bat)이 이 순서로 돕니다:');
+  log('    npm run rents:refresh → trades:match → trades:prices → rents:prices → build:decision');
+  log('    (짝짓기가 추정 시세보다, 추정 시세가 전세가율보다 먼저여야 합니다 —');
+  log('     전세가율은 매매 추정가를 분모로 쓰기 때문입니다)');
   return { ...merged, written: true };
 }
 

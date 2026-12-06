@@ -33,7 +33,7 @@
 | 과제 | 상태 | 증빙 | 남은 것 |
 |---|---|---|---|
 | T009 공공 API 이용조건·데이터 사전 | **done(일부 미확인)** | `data/source-policy.json`, `data/data-dictionary.md` | K-apt·학교알리미·OpenTopoData 이용허락범위 원문 확인 |
-| T010 수집·정규화 파이프라인 | **done(2026-11-26)** | `scripts/_trades.mjs`, `build-trades.mjs`, `refresh-trades.mjs`, `match-trades.mjs`, `smoke-trades-ingest.mjs`(16건), `docs/schema.md` | 서울 12개월 **63,319건** · 단지 매칭 74.7% · 일별 갱신 75회/22초(전체 수집은 300회) · 스키마·갱신규칙 문서화 완료 |
+| T010 수집·정규화 파이프라인 | **done(2026-11-26)** | `scripts/_trades.mjs`, `build-trades.mjs`, `refresh-trades.mjs`, `match-trades.mjs`, `smoke-trades-ingest.mjs`(21건), `docs/schema.md` | 서울 **63,940건 · 13개월** · 짝짓기 **1,513곳 · 거래 건수 기준 50.0%**(공식 단지목록 기준, 자치구 검산 포함) · 갱신 75회/14초(전체 수집은 300회) · **주간 작업이 배포 전에 갱신하고 단지 페이지·검색 색인까지 다시 만듭니다** · 기준월은 자료가 있는 가장 최근 달 · 스키마·갱신규칙 문서화 완료 |
 | T011 KB 의존 교체 | **done** | `scripts/build-kapt-list.mjs`, `scripts/smoke-no-unlicensed.mjs`(6건), 공식 단지목록 교체·지역 지도 실거래 전환 | 용적률은 건축물대장(15134735) 연결 시 복원 |
 | T012 기초 J-AVM | **done(v3)** | `scripts/_avm.mjs`, `scripts/run-avm.mjs`, `scripts/smoke-avm.mjs`(8건), `docs/model-card.md` | 층 보정 v3 반영 · **전세가율 2026-11-26 연결**(`_rents.mjs`, `build-rents.mjs`, `build-rent-prices.mjs`, `smoke-rents.mjs`(17건)) · 전월세전환율은 다음 판 |
 | T013 백테스트 | **done** | `scripts/backtest-avm.mjs`, `scripts/exp-avm.mjs`, `research/metrics.json`, `research/avm-backtest.md` | 중앙오차 4.3% · 범위 적중 85% · **기준선과 동률**(정확도 개선은 층·향 자료 필요) |
@@ -139,6 +139,16 @@ A등급 적중 82.4% → **86.1%**, 전체 86% → **87.5%** 로 네 등급 모�
      `npx wrangler login` 을 한 번 해 주시면 제가 `wrangler secret put MOLIT_API_KEY` 로 바꾸고 배포하겠습니다.
    · **키가 대화에 노출되었으므로 재발급을 권합니다** — 재발급 후 `npm run molit:key` 로 다시 넣으면 끝입니다.
 2. ~~`JINGA_KB_BULK` 차단 배포~~ — 2026-11-19 완료.
+2-1. **아파트 밖 실거래·건축물대장 활용신청** (2026-12-06 확인) — 아래 8개가 모두
+   `등록되지 않은 서비스키` 입니다. 주소는 맞고 **신청만 안 된 상태**이며, 신청은 포털 로그인이
+   필요해 제가 할 수 없습니다. 링크를 누르고 「활용신청」만 눌러 주시면 됩니다(보통 즉시~며칠).
+   신청 뒤 `npm run molit:scope` 를 돌리면 무엇이 통과했는지 바로 보입니다.
+   · 오피스텔 매매 `15126464` · 전월세 `15126475`
+   · 연립다세대 매매 `15126467` · 전월세 `15126473`
+   · 단독/다가구 매매 `15126465` · 전월세 `15126472`
+   · 아파트 분양권전매 `15126471`
+   · 건축물대장 표제부 `15134735` ← **용적률 복원**(단지 페이지의 재건축 여력)이 여기서 막힘
+   링크 모양: `https://www.data.go.kr/data/<번호>/openapi.do`
 3. **고객 인터뷰 섭외** — 대본은 `research/interview-template.md` 에 준비돼 있습니다. 실수요자 12·중개사 8이 목표이며,
    블로그 연재 독자(강동·노원·관악)가 가장 가까운 모집단입니다. *(T008 과 P3 보고서 구성이 여기서 막힘)*
    · 구독자 발송 중단 안내는 **필요 없어졌습니다** — 대표 지시대로 기존 구독자에게 보고서는 계속 나갑니다(전수 엑셀 첨부만 빠짐).

@@ -14,12 +14,13 @@
     "전수 데이터 엑셀 내려받기": "site/public/index.html — 2026-11-19 삭제. 되살리려면 git 이력에서 downloadAptExcel 복원",
     "주간 메일 전수 엑셀 첨부": "scripts/weekly-report.mjs(로컬) + site/public/api/_job.mjs(서버 발송 경로) 둘 다 중단 — 보고서 본문만 보냅니다",
     "자치구 페이지 평당가·동네별 시세": "scripts/_pages.mjs guPage — 넘겨도 그리지 않음(테스트로 고정)",
-    "주 1회 로컬 전수 집계": "scripts/weekly-report.bat — build-kb-gu 호출 주석 처리",
+    "주 1회 로컬 전수 집계": "scripts/weekly-report.bat — build-kb-gu 호출 주석 처리(2026-11-19)",
+    "연재 준비 전수 집계": "scripts/serial-refresh.bat — build-kb-gu 호출 제거(2026-11-26). 주간 작업만 끄고 이 배치는 그대로 돌고 있었습니다",
+    "블로그 연재 평당가": "scripts/post-draft.mjs 기본 원천을 국토교통부 실거래로(2026-11-26). 2026-11-19 「대표 판단으로 유지」를 뒤집은 것 — 같은 모양의 적법한 대체물(trade-price-seoul.json)이 그 뒤에 생겼고, 발행 글에 KB 평당가를 싣지 않는 쪽이 낫습니다. 옛 경로는 --source=kb 로 남아 있고 경고를 찍습니다",
     "공개 보고서 사본 /r/2026-09-14/": "삭제(배포 확인 404)"
   },
   "_아직 켜져 있는 KB 경로": {
     "이용자 검색·추천": "이용자 브라우저가 api.kbland.kr 을 직접 조회. 서버 저장 없음. 대표 판단으로 유지(2026-11-19)",
-    "시장 흐름": "서버가 data-api.kbland.kr 집계 통계를 조회. 메모리 캐시만. T004 법률 질의 대상",
-    "블로그 연재 평당가": "kb-seoul-gu.json 을 회차 준비 때만 갱신. 대표 판단으로 유지(2026-11-19)"
+    "시장 흐름": "서버가 data-api.kbland.kr 집계 통계를 조회. 메모리 캐시만. T004 법률 질의 대상"
   }
 }

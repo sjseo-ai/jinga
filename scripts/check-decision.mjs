@@ -10,7 +10,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 // 서버·Chrome 붙이기는 check-home.mjs 와 **같은 뼈대**를 씁니다 — 붙이는 방식을 한 곳에서 고치도록.
-import { serve, connect, ev, wait, CHROME } from './_browser.mjs';
+import { serve, connect, ev, wait, CHROME, A11Y_JS } from './_browser.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const PUB = path.join(ROOT, 'site', 'public');
@@ -141,6 +141,38 @@ async function main() {
     ok('전세가율은 추정으로만 적힌다', String(jBadge).startsWith('ok:') || jBadge === 'none',
       jBadge === 'none' ? '이 단지에는 전세가율이 없습니다(표본 부족)' : String(jBadge));
 
+    // 전월세전환율(2026-11-30) — 전세가율과 달리 **추정이 아닙니다.** 신고된 월세와 신고된 전세
+    // 보증금만으로 나오는 값이라 `fact` 입니다. 그래서 「추정으로 적히면 안 되는」 쪽을 봅니다 —
+    // 추정 배지를 달면 믿을 수 있는 값을 스스로 깎아내리는 셈입니다.
+    const cvCells = (() => {
+      try {
+        const idx = JSON.parse(fs.readFileSync(path.join(PUB, 'decision-index.json'), 'utf8'));
+        return idx.counts?.withConversion ?? 0;
+      } catch { return -1; }
+    })();
+    ok('색인에 전월세전환율이 실렸다', cvCells > 0, `전환율 실린 면적 칸 ${cvCells}칸`);
+
+    const cvClaim = await ev(send, `(() => {
+      const lis = [...document.querySelectorAll('#report .claims li')].filter(e => e.textContent.includes('전월세전환율'));
+      if (!lis.length) return 'none';
+      const e = lis[0];
+      const m = e.textContent.match(/([\\d.]+)\\s*%/);
+      const v = m ? Number(m[1]) : null;
+      const b = e.querySelector('.bq');
+      return JSON.stringify({ v, badge: b ? b.className : null,
+        capNote: /신규 계약만/.test(e.textContent), who: /세입자/.test(e.textContent) });
+    })()`);
+    if (cvClaim === 'none') {
+      ok('전월세전환율 주장을 적는다', true, '이 단지·평형에는 월세 표본이 없습니다(칸을 비웁니다)');
+    } else {
+      const c = JSON.parse(cvClaim);
+      ok('전월세전환율이 말이 되는 범위다', c.v >= 1 && c.v <= 15, `연 ${c.v}%`);
+      ok('전환율은 추정이 아니라 사실로 적힌다', c.badge && !c.badge.includes('bq-est'),
+        c.badge || '배지가 없습니다');
+      ok('신규 계약만 썼음을 밝힌다', c.capNote, c.capNote ? '「신규 계약만」 표기' : '갱신이 섞인 것처럼 보입니다');
+      ok('누구에게 유리한 방향인지 적는다', c.who, c.who ? '세입자·집주인 방향을 적어 둠' : '숫자만 있습니다');
+    }
+
     // 각주마다 출처 원문이 붙어 있고, 번호가 아래 출처 목록 안을 가리키는지.
     // 글자 수로 재면 안 됩니다 — 「이용자 입력값」처럼 짧고 정당한 출처가 있습니다.
     const fnOk = await ev(send, `(() => {
@@ -180,6 +212,63 @@ async function main() {
     }
 
     if (cdp.logs.length) { console.log('\n  브라우저 콘솔:'); for (const l of cdp.logs) console.log(`    ${l}`); }
+    // 주소로 단지를 지목해 오는 길 (2026-12-03)
+    //
+    // 첫 화면 통합검색이 `/decision/?c=<kaptCode>` 로 보냅니다. 여기서 다시 자치구 → 단지 →
+    // 평형을 고르게 하면 검색한 뜻이 없습니다. 선택칸이 서로 물려 있어 값만 넣으면 아래가
+    // 안 채워지므로, 사람이 고른 것과 똑같이 change 를 하나씩 일으킵니다.
+    const pick = JSON.parse(await ev(send, `(() => {
+      const v = id => { const e = document.getElementById(id);
+        return e && e.options && e.selectedIndex >= 0 ? e.options[e.selectedIndex].textContent : (e ? e.value : ''); };
+      const idx = window.__IDX_FOR_CHECK || null;
+      return JSON.stringify({ gu: v('gu'), name: v('name'), area: v('area') });
+    })()`));
+    void pick;
+
+    // ⑥ 읽을 수 있는가 (2026-12-06)
+    //
+    // 첫 화면에만 자가 있었고 여기엔 없었습니다. 손으로 재다가 **멀쩡한 화면을
+    // 미달 8곳으로 잘못 읽었습니다** — `.hero` 가 네이비 그라데이션인데 옛 자는
+    // `backgroundColor` 만 봐서 그걸 지나치고 밝은 본문 배경을 읽었습니다.
+    // 이제 첫 화면과 **같은 자**(A11Y_JS)를 씁니다.
+    {
+      const A = JSON.parse(await ev(send, A11Y_JS));
+      ok('모든 글자가 WCAG AA 명암비를 넘는다', A.n === 0, A.n ? `${A.n}곳 미달 — ${A.bad.join(' | ')}` : '미달 0곳');
+      ok('배경이 사진이라 못 잰 글자가 없다', A.unknown === 0, A.unknown ? `${A.unknown}곳은 재지 못했습니다` : '전부 쟀습니다');
+      ok('깨알 글씨가 없다 (12px 이상)', A.tiniest >= 12, `가장 작은 글씨 ${A.tiniest}px`);
+      ok('14px 미만 글자가 본문의 3분의 1을 넘지 않는다', A.smallPct <= 33, `14px 미만 ${A.smallPct}%`);
+    }
+
+    const code = (() => {
+      try {
+        const idx = JSON.parse(fs.readFileSync(path.join(PUB, 'decision-index.json'), 'utf8'));
+        const c = idx.complexes.find(x => x.areas && x.areas.length);
+        return c ? c.id : null;
+      } catch { return null; }
+    })();
+    if (code) {
+      await send('Page.navigate', { url: `${url}?c=${code}` });
+      await wait(2500);
+      const got = JSON.parse(await ev(send, `(() => {
+        const v = id => { const e = document.getElementById(id);
+          return e && e.options && e.selectedIndex >= 0 ? e.options[e.selectedIndex].textContent : ''; };
+        const m = document.getElementById('metric');
+        return JSON.stringify({ gu: v('gu'), name: v('name'), area: v('area'),
+          report: m ? m.innerText.replace(/\\s+/g, ' ').trim().slice(0, 40) : '' });
+      })()`));
+      ok('주소로 지목한 단지가 집힌다', !!got.name && got.name !== '' && !/고르세요/.test(got.name),
+        `${got.gu} · ${got.name} · ${got.area}`);
+      ok('주소로 왔을 때 보고서가 바로 나온다', got.report.length > 10 && !/준비|고르/.test(got.report),
+        got.report || '(비어 있음)');
+
+      // 오래된 링크·갱신 중에 사라진 코드로 와도 멈추면 안 됩니다
+      await send('Page.navigate', { url: `${url}?c=A00000000` });
+      await wait(2000);
+      const safe = await ev(send, `(() => { const e = document.getElementById('gu'); return e ? String(e.value || '') : 'NONE'; })()`);
+      ok('없는 코드로 와도 멈추지 않는다', safe !== 'NONE', `자치구 선택 = "${safe}" (빈 값이면 평소 화면)`);
+
+    }
+
     ok('콘솔 오류 없음', cdp.logs.length === 0, cdp.logs.length ? `${cdp.logs.length}건` : '');
   } finally {
     cdp.close();

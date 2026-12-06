@@ -129,6 +129,30 @@ export const monthOf = t => String((t && t.date) || '').slice(0, 7).replace('-',
 /** 자치구·달 한 칸의 이름. 자치구명·YYYYMM 에는 '||' 가 들어갈 수 없어 안전합니다. */
 export const cellOf = (gu, ym) => `${gu}||${ym}`;
 
+/**
+ * 기준월 — **자료가 있는 가장 최근 달**(YYYYMM). 거래가 하나도 없으면 null.
+ *
+ * `months[0]` 을 그냥 쓰면 안 됩니다. `months` 는 **조회한** 달의 목록이고, 달이 바뀐 직후에는
+ * 그 달을 조회해도 신고가 아직 없어 **정상적으로 0건**이 돌아옵니다
+ * (2026-12-01 에 12월 거래 0건 — 신고 기한이 계약일로부터 30일이라 당연합니다).
+ *
+ * 그 빈 달을 기준월로 잡으면 두 가지가 한꺼번에 틀어집니다.
+ *   ① 자료가 없는 달을 「기준월 2026.12」로 화면·보고서·블로그 글에 적습니다.
+ *   ② `guPrices` 의 「최근 3개월」 창이 통째로 한 달 밀려 멀쩡한 달이 빠집니다 —
+ *      실측(2026-12-01): 기준월 202612 면 10·11·12월 = 6,585건, 202611 이면 9·10·11월 = 10,040건.
+ *      3분의 1이 날아가고, 그만큼 자치구 30건·법정동 10건 문턱 아래로 떨어지는 동이 생깁니다.
+ *
+ * **매달 1일마다 되풀이될 일**이라 코드에서 막습니다.
+ */
+export function latestMonthWithData(trades) {
+  let best = null;
+  for (const t of trades || []) {
+    const ym = monthOf(t);
+    if (ym && (best === null || ym > best)) best = ym;
+  }
+  return best;
+}
+
 /** 같은 거래로 볼 열쇠. 같은 열쇠가 여러 벌일 수 있어 세어서 비교합니다. */
 export const tradeKey = t => [t.seq, t.date, t.amount, t.area, t.floor].join('|');
 

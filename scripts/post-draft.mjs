@@ -1,6 +1,7 @@
 // 자치구 연재 초안 만들기 — 블로그에 주 2회 올릴 「오늘은 OO구」
 //
-//   node scripts/post-draft.mjs 강남구            한 구 초안을 화면에 찍기
+//   node scripts/post-draft.mjs 강남구            한 구 초안을 화면에 찍기 (평당가는 국토교통부 실거래)
+//   node scripts/post-draft.mjs 강남구 --source=kb  옛 KB시세로 (권하지 않습니다 — 발행 글에 KB 자료가 실립니다)
 //   node scripts/post-draft.mjs 강남구 --save     바탕화면 「진가 블로그 발행본/연재」에 저장
 //   node scripts/post-draft.mjs --all             25개 구 전부 저장
 //   node scripts/post-draft.mjs --calendar 2026-10-14   화·금 연재 일정표
@@ -13,6 +14,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { GU_ORDER, guFacts, schedule, orderWithFirst, man, rentPct } from './_post.mjs';
+import { donePairs } from './post-log.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const PUB = path.join(ROOT, 'site', 'public');
@@ -23,14 +25,24 @@ const OUT_DIR = path.join(process.env.USERPROFILE || process.env.HOME || ROOT,
 const read = f => JSON.parse(fs.readFileSync(path.join(PUB, f), 'utf8'));
 
 /**
- * 시세 원천 고르기 — 기본은 KB, --source=trade 를 주면 **국토교통부 실거래**로 바꿉니다.
- * 실거래로 바꾸면 KB 자료를 블로그에 다시 싣지 않게 되고, 사이트 자치구 페이지와 숫자가 맞습니다.
- * 다만 **같은 「평당가」라도 재는 것이 다릅니다** — KB 는 전 단지 시세 조사값, 실거래는 실제 팔린 것의 중앙값입니다.
- * 거래는 상대적으로 싼 물건에서 더 자주 일어나므로 실거래 쪽이 낮게 나옵니다. 글에도 그렇게 적습니다.
+ * 시세 원천 고르기 — **기본은 국토교통부 실거래**입니다(2026-11-26 부터). `--source=kb` 로 옛 경로.
+ *
+ * 왜 바꿨나 — `weekly-report.bat` 은 2026-11-19 에 `build-kb-gu.mjs` 호출을 **약관 때문에 껐습니다**
+ * (「매주 수천 건을 긁어 쌓아 두는 것이 무단 수집에 가장 가깝다」). 그런데 `serial-refresh.bat` 은
+ * 같은 호출을 그대로 돌리고, 그 평당가가 **발행되는 글 본문에** 실렸습니다. 수집을 끈 쪽과
+ * 안 끈 쪽이 공존했습니다. 대체물(`trade-price-seoul.json`)은 이미 같은 모양으로 있었고,
+ * 기본값만 KB 였습니다.
+ *
+ * 다만 **같은 「평당가」라도 재는 것이 다릅니다** — KB 는 전 단지 시세 조사값, 실거래는 실제 팔린 것의
+ * 중앙값입니다. 거래는 상대적으로 싼 물건에서 더 자주 일어나므로 실거래 쪽이 낮게 나옵니다.
+ * 글에도 그렇게 적습니다(`priceNote`).
+ *
+ * `count` 의 뜻도 바뀝니다 — KB 는 **단지 수**, 실거래는 **거래 건수**입니다. 그래서 `dongUnit` 을
+ * 함께 넘겨, 「동네 평균」으로 쓸 걸름값을 `_post.mjs minDongCount` 가 원천에 맞게 고르도록 합니다.
+ * `households` 는 실거래 자료에 아예 없어 `null` 입니다 — 글에 쓰지 않습니다.
  */
-function loadData(source = 'kb') {
+function loadData(source = 'trade') {
   const kb = read('kb-seoul-complexes.json');
-  const gu = JSON.parse(fs.readFileSync(path.join(ROOT, 'data', 'kb-seoul-gu.json'), 'utf8'));
   let kapt = { byComplex: {} }, union = { sites: [] };
   try { kapt = read('kapt-seoul.json'); } catch { /* 아직 없으면 그 꼭지만 빠집니다 */ }
   // 사업장 원자료(sites)는 배포본에서 빠졌습니다(이용허락 확인 전) — 내부본을 먼저 봅니다
@@ -41,7 +53,7 @@ function loadData(source = 'kb') {
   try { kbPark = read('kb-seoul-parking.json'); } catch { /* 없으면 그 대조만 빠집니다 */ }
   return {
     complexes: kb.complexes,
-    ...(source === 'trade' ? (() => {
+    ...(source === 'trade' ? (() => {   // ← 기본
       const tp = read('trade-price-seoul.json');
       const r = tp.region;
       const toRow = v => ({ avgPerPyeong: v.perPyeong, count: v.n, households: null,
@@ -49,10 +61,24 @@ function loadData(source = 'kb') {
       return { gu: Object.fromEntries(Object.entries(r.gu).map(([g, v]) => [g, toRow(v)])),
         seoul: { avgPerPyeong: r.seoul.perPyeong, count: r.seoul.n },
         asOf: `${String(tp.asOfYM).slice(0, 4)}.${String(tp.asOfYM).slice(4)}`,
-        priceNote: `최근 ${r.months}개월 실거래 ${r.seoul.n.toLocaleString('ko-KR')}건의 중앙값`,
+        // 건수는 **자치구마다 다릅니다.** 여기서 서울 전체 건수로 문장을 구워 두면
+        // 모든 구가 그 숫자를 자기 표본처럼 인용합니다(도봉구 576건을 10,040건으로 적고 있었습니다).
+        priceMonths: r.months,
         dongUnit: '건',
         priceSource: '국토교통부 실거래가' };
-    })() : { gu: gu.gu, seoul: gu.seoul, asOf: gu.asOf, priceSource: 'KB시세' }),
+    })() : (() => {
+      // KB 경로 — 이 파일은 `npm run kb:gu` 가 수천 건을 조회해 만듭니다. 자동 작업에서는
+      // 돌리지 않으므로 묵었거나 아예 없습니다. 없으면 **조용히 비우지 않고 멈춥니다.**
+      const f = path.join(ROOT, 'data', 'kb-seoul-gu.json');
+      if (!fs.existsSync(f)) {
+        throw new Error('data/kb-seoul-gu.json 이 없습니다. 기본 원천은 실거래입니다 —'
+          + ' --source=kb 를 꼭 쓰려면 npm run kb:gu 로 먼저 만드십시오(KB 수천 건 조회).');
+      }
+      const gu = JSON.parse(fs.readFileSync(f, 'utf8'));
+      const age = gu.asOf ? ` (기준 ${gu.asOf})` : '';
+      console.error(`⚠ KB시세로 초안을 만듭니다${age} — 발행 글에 KB 자료가 실립니다. 기본은 --source=trade 입니다.`);
+      return { gu: gu.gu, seoul: gu.seoul, asOf: gu.asOf, priceSource: 'KB시세' };
+    })()),
     kapt: kapt.byComplex || {},
     kbPark: kbPark.byComplex || {},
     union,
@@ -63,7 +89,8 @@ const nm = c => `${c.name}(${c.dong})`;
 const 억 = v => (v == null ? null : `${man(v)}만원`);
 
 /** 숫자가 없으면 그 꼭지를 통째로 빼기 위해, 문단을 배열로 모았다가 빈 것을 거릅니다 */
-function draft(f) {
+/** 글감(guFacts 결과) → 초안 글. `smoke-post.mjs` 가 본문 글귀를 직접 검사하므로 내보냅니다. */
+export function draft(f) {
   const L = [];
   const add = (...lines) => L.push(lines.filter(Boolean).join('\n'));
   const G = f.gu;
@@ -72,7 +99,9 @@ function draft(f) {
   // ── 제목 후보
   const titles = [
     f.price ? `${G} 아파트 평당 ${man(f.price.perPyeong)}만원 — ${year}년 ${f.asOf ? f.asOf.split('.')[1] : ''}월 ${f.priceSource}로 본 ${G}` : `${G} 아파트, 숫자로 보기`,
-    f.parking && f.parking.best.length ? `${G}에서 주차 걱정 없는 아파트 ${f.parking.best.length}곳 — 국토부·KB 두 자료로 교차 확인` : null,
+    f.parking && f.parking.best.length
+      ? `${G}에서 주차 걱정 없는 아파트 ${f.parking.best.length}곳 — ${f.parking.crossChecked ? '국토부·KB 두 자료로 교차 확인' : '국토부 공식 신고값'}`
+      : null,
     f.rebuild.lowFarCount ? `${G} 재건축 여력 있는 단지 — 용적률 180% 이하 ${f.rebuild.lowFarCount}곳` : null,
     `오늘은 ${G}입니다 — 아파트 ${man(f.scale.total)}곳을 숫자로 훑어봤습니다`,
   ].filter(Boolean);
@@ -95,7 +124,9 @@ function draft(f) {
     add('■ 평당 얼마인가', '',
       `${G} 아파트 평당가는 **${man(p.perPyeong)}만원**입니다.` + (vs ? ` ${vs} 수준입니다.` : ''),
       '',
-      p.topDongs.length >= 2 ? `동네별로 보면 이렇습니다. ${f.dongUnit === '건' ? '(거래가 10건 이상인 동만 셉니다)' : '(단지가 2곳 이상인 동만 셉니다)'}\n`
+      // 걸름값을 글에 **그대로** 적습니다. 예전에는 「거래가 10건 이상」이라고 적으면서 실제로는
+      // 2건부터 셌습니다(_post.mjs 의 걸름값이 원천과 무관하게 2 였음).
+      p.topDongs.length >= 2 ? `동네별로 보면 이렇습니다. ${f.dongUnit === '건' ? `(거래가 ${f.dongMin}건 이상인 동만 셉니다)` : `(단지가 ${f.dongMin}곳 이상인 동만 셉니다)`}\n`
         + p.topDongs.map((d, i) => `  ${i + 1}. ${d.name} ${man(d.avgPerPyeong)}만원 (${man(d.count)}${f.dongUnit})`).join('\n') : null,
       '',
       p.spread && p.spread >= 1.3
@@ -104,7 +135,8 @@ function draft(f) {
       p.lowDongs.length && p.spread >= 1.3
         ? `\n싼 쪽은 ${p.lowDongs.map(d => `${d.name} ${man(d.avgPerPyeong)}만원`).join(' · ')} 입니다.` : null,
       // 실거래로 쓸 때는 **무엇을 잰 값인지** 한 줄 적습니다 — 시세표와 같은 말이 아닙니다.
-      f.priceNote ? `\n※ ${f.priceNote}입니다. 시세 조사값이 아니라 **실제로 팔린 집들의 평당가**라,`
+      // 표본은 **그 자치구의 건수**로 적습니다 — 「이 숫자를 얼마나 믿을까」의 유일한 단서입니다.
+      f.priceMonths && p.count ? `\n※ 최근 ${f.priceMonths}개월 ${G} 실거래 ${man(p.count)}건의 중앙값입니다. 시세 조사값이 아니라 **실제로 팔린 집들의 평당가**라,`
         + ' 매물 호가나 시세표의 숫자와는 다릅니다. 거래가 드문 동네일수록 흔들립니다.' : null);
   }
 
@@ -146,9 +178,17 @@ function draft(f) {
       '',
       '',
       '※ 국토교통부 공동주택관리정보시스템(K-apt)에 관리주체가 신고한 숫자입니다.',
-      '※ 같은 단지라도 **KB부동산 단지정보와 주차 대수가 다른 경우가 많습니다**(서울 기준 절반 이상).',
-      '  어느 쪽이 맞다고 저희가 고르지 않습니다. 그래서 위 두 목록에는 **두 자료가 모두 같은 쪽을 가리키는 단지만** 올렸습니다.',
-      p.disputed ? `  ${G}에서 두 자료가 엇갈리는 단지 ${p.disputed}곳은 목록에서 뺐습니다. 단지별 두 숫자는 진가 단지 페이지에서 나란히 보실 수 있습니다.` : null);
+      // 교차검증 문구는 **실제로 견줬을 때만** 적습니다. 2026-11-24 에 KB 주차 자료를 뺀 뒤로도
+      // 이 문구가 남아, 비어 있는 목록을 가리키며 「두 자료가 같은 쪽을 가리키는 단지만 올렸다」고
+      // 적고 있었습니다 — 하지 않은 검증을 했다고 말한 것입니다.
+      ...(p.crossChecked ? [
+        '※ 같은 단지라도 **KB부동산 단지정보와 주차 대수가 다른 경우가 많습니다**(서울 기준 절반 이상).',
+        '  어느 쪽이 맞다고 저희가 고르지 않습니다. 그래서 위 두 목록에는 **두 자료가 모두 같은 쪽을 가리키는 단지만** 올렸습니다.',
+        p.disputed ? `  ${G}에서 두 자료가 엇갈리는 단지 ${p.disputed}곳은 목록에서 뺐습니다. 단지별 두 숫자는 진가 단지 페이지에서 나란히 보실 수 있습니다.` : null,
+      ] : [
+        '※ 주차 대수는 **이 한 가지 출처만 보고 적었습니다.** 민간 시세 서비스가 올려 둔 숫자와 다를 수 있습니다 —',
+        '  서울에서 재 봤을 때 절반 이상이 달랐습니다. 다른 숫자를 보셨다면 관리사무소 신고값이 이쪽입니다.',
+      ]));
   }
 
   // ── 5. 재건축 여력
@@ -246,7 +286,10 @@ function main() {
     // (일정이 한 번 밀리면 앞 회차까지 날짜가 통째로 다시 잡혀, 올린 글과 일정표가 어긋났습니다)
     const doneArg = args.find(a => a.startsWith('--done='));
     const done = doneArg ? doneArg.slice(7).split(',').map(s => s.trim()).filter(Boolean)
-      .map(s => { const [gu, date] = s.split(':'); return { gu: gu.trim(), date: (date || '').trim() }; }) : [];
+      .map(s => { const [gu, date] = s.split(':'); return { gu: gu.trim(), date: (date || '').trim() }; })
+      // 적지 않으면 **연재 기록**(data/post-log.json)에서 가져옵니다 — 손으로 적다 틀리면
+      // 올린 글과 일정표의 회차 번호가 어긋납니다. 기록은 post-log.mjs --sync 가 블로그에서 읽습니다.
+      : donePairs();
     const unknown = done.map(d => d.gu).filter(g => !GU_ORDER.includes(g));
     if (unknown.length) throw new Error(`자치구 이름이 아닙니다: ${unknown.join(' ')}`);
     const doneSet = new Set(done.map(d => d.gu));
@@ -254,6 +297,7 @@ function main() {
       .filter(g => !doneSet.has(g));
     const rows = schedule(start, order);
     console.log(`주 2회(화·금) 연재 일정 — ${done.length ? `${done.length}편은 올렸고 남은 ${rows.length}편은 ` : ''}${start} 부터\n`);
+    console.log(doneArg ? '(올린 편은 --done= 으로 주신 값입니다)' : '(올린 편은 연재 기록에서 읽었습니다 — node scripts/post-log.mjs --sync 로 갱신)');
     const W = ['일', '월', '화', '수', '목', '금', '토'];
     const line = (n, date, gu, mark) => {
       const d = date ? new Date(date + 'T00:00:00Z') : null;
@@ -266,7 +310,8 @@ function main() {
     return;
   }
 
-  const source = args.find(a => a.startsWith('--source='))?.slice(9) || 'kb';
+  // 기본은 실거래입니다(2026-11-26). KB 는 --source=kb 로만, 경고를 찍으며 돕니다.
+  const source = args.find(a => a.startsWith('--source='))?.slice(9) || 'trade';
   const data = loadData(source);
   const save = args.includes('--save') || args[0] === '--all';
   const list = args[0] === '--all' ? GU_ORDER : [args[0]];

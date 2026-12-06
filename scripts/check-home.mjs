@@ -431,6 +431,30 @@ async function main() {
     ok('이 기기에만 남는다고 적는다', /이 기기에만/.test(link.note), link.note);
     ok('기록을 지울 수 있다', link.wiped === true);
 
+    // ⑤-7 음성으로 찾기 (2026-12-06)
+    //
+    // 브라우저 안에서 인식기를 **흉내 낼 수 없습니다** — 헤드리스 크롬에 진짜
+    // webkitSpeechRecognition 이 있고 그 속성은 덮어쓸 수 없습니다(처음 판이 그래서
+    // 거짓 실패를 냈습니다). 그래서 여기서는 **브라우저가 보여 줄 수 있는 것**만 봅니다.
+    // 한국어·중간 결과·안 되는 브라우저에서 숨김은 smoke-pages 의 소스 계약이 봅니다.
+    const mic = JSON.parse(await ev(send, `(() => {
+      const m = document.getElementById('heroMic');
+      const can = !!(window.SpeechRecognition || window.webkitSpeechRecognition);
+      const box = document.querySelector('.hero-box');
+      return JSON.stringify({
+        there: !!m, hidden: m ? m.hidden : null, can,
+        inBox: !!(m && box && box.contains(m)),
+        label: m ? (m.getAttribute('aria-label') || '') : '',
+        say: !!document.getElementById('heroSay'),
+      });
+    })()`));
+    ok('검색창에 음성 단추가 붙어 있다', mic.there && mic.inBox, mic.there ? '#heroMic' : '없습니다');
+    // 되는 브라우저에서는 보여야 하고, 안 되는 브라우저에서는 숨어 있어야 합니다
+    ok('음성 인식이 되는 브라우저에서만 보인다', mic.can ? mic.hidden === false : mic.hidden === true,
+      `인식 ${mic.can ? '가능' : '불가'} · 단추 ${mic.hidden ? '숨김' : '보임'}`);
+    ok('무엇을 하는 단추인지 읽어 줄 수 있다', /음성|듣는/.test(mic.label), mic.label || '(이름 없음)');
+    ok('들은 말을 적을 자리가 있다', mic.say === true, '#heroSay');
+
     // ⑤-3 접는 구역 (2026-12-06)
     //
     // 첫 화면이 휴대전화에서 **20.6장(17,354px)** 이었습니다. 긴 읽을거리 6개를 접었습니다.

@@ -1792,6 +1792,27 @@
 .recent-cta .hint{font-size:13px; color:var(--muted-2); line-height:1.5}
 .hero-grp .wipe{float:right; font-weight:600; color:var(--muted-2); background:none; border:0;
   cursor:pointer; font-size:12px; font-family:inherit; padding:0}
+/* ── 음성으로 찾기 (2026-12-06) ───────────────────────────────────────────
+   안 되는 브라우저에서는 hidden 으로 두고 아예 내보이지 않습니다. */
+/* 검색 단추와 **같은 방식**으로 넣습니다 — .hero-box 는 position:relative 이고
+   .hero-go 가 absolute 입니다. 흐름에 두면 칸이 좁을 때 아래 줄로 떨어집니다(실제로 그랬습니다). */
+.hero-mic{position:absolute; right:52px; top:6px; width:40px; height:40px;
+  border-radius:9px; border:1px solid var(--line);
+  background:var(--surface); color:var(--muted); cursor:pointer; font-size:17px; line-height:1;
+  display:grid; place-items:center; transition:.15s}
+/* 마이크가 보일 때만 글자 자리를 더 비웁니다. :has() 를 모르는 브라우저는
+   음성 인식도 없어 마이크가 숨어 있으므로, 좁은 쪽으로 떨어져도 맞습니다. */
+.hero-box:has(.hero-mic:not([hidden])) .hero-q{padding-right:98px}
+.hero-mic:hover{border-color:var(--blue); color:var(--blue)}
+.hero-mic:focus-visible{outline:2px solid var(--blue); outline-offset:2px}
+.hero-mic[hidden]{display:none}
+.hero-mic.on{background:var(--blue); border-color:var(--blue); color:#fff; animation:micPulse 1.3s ease-in-out infinite}
+@keyframes micPulse{0%,100%{box-shadow:0 0 0 0 rgba(30,95,204,.45)}50%{box-shadow:0 0 0 7px rgba(30,95,204,0)}}
+@media (prefers-reduced-motion:reduce){ .hero-mic.on{animation:none} }
+.hero-say{margin-top:9px; font-size:13.5px; color:var(--muted-2); line-height:1.5; min-height:1.2em}
+.hero-say b{color:var(--text)}
+.hero-say.warn{color:var(--warn, #9C4620)}
+@media (max-width:560px){ .hero-mic{right:50px; width:38px; height:38px; top:7px; font-size:16px} }
 </style>
 </head>
 <body>
@@ -1834,8 +1855,11 @@
       <input type="search" id="heroQ" class="hero-q" autocomplete="off" spellcheck="false"
         placeholder="예: 고덕그라시움 · 송파구 · 대치동" aria-label="단지·지역 통합검색"
         role="combobox" aria-expanded="false" aria-controls="heroRes" aria-autocomplete="list">
+      <button type="button" id="heroMic" class="hero-mic" hidden
+        aria-label="음성으로 찾기" title="눌러서 말하면 그 단지를 찾습니다">&#127908;</button>
       <button type="button" id="heroGo" class="hero-go" aria-label="검색">&#9906;</button>
     </div>
+    <p class="hero-say" id="heroSay" aria-live="polite"></p>
     <div class="hero-ex" id="heroEx">
       <button type="button" data-q="은마">은마</button>
       <button type="button" data-q="헬리오시티">헬리오시티</button>
@@ -3607,6 +3631,72 @@ window.jingaRentRatio = function(gu, dong){        // {ratio, cells} 또는 null
   }
 
   q.addEventListener('focus', function(){ load(); if(!q.value.trim()) renderRecentDrop(); });
+
+  /* ── 음성으로 찾기 ──────────────────────────────────────────────────────
+     브라우저의 음성 인식을 씁니다. **음성이 진가 서버로 가지 않습니다** —
+     다만 크롬·사파리는 인식을 **자기 서버**에서 하므로, 그 사실을 눌렀을 때 적어 둡니다.
+     안 되는 브라우저에서는 단추를 내보이지 않습니다(눌러도 안 되는 단추가 더 나쁩니다). */
+  (function(){
+    var mic = document.getElementById('heroMic'), say = document.getElementById('heroSay');
+    if(!mic) return;
+    var SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+    if(!SR) return;                                  // hidden 인 채로 둡니다
+    mic.hidden = false;
+
+    var rec = null, on = false, heard = '';
+    var tell = function(t, warn){ say.innerHTML = t; say.classList.toggle('warn', !!warn); };
+
+    function stop(){
+      on = false; mic.classList.remove('on');
+      mic.setAttribute('aria-label', '음성으로 찾기');
+      try{ if(rec) rec.stop(); }catch(e){}
+    }
+
+    mic.addEventListener('click', function(){
+      if(on){ stop(); return; }
+      try{ rec = new SR(); }catch(e){ tell('이 브라우저에서는 음성 인식을 쓸 수 없습니다.', true); return; }
+      rec.lang = 'ko-KR';
+      rec.interimResults = true;                     // 말하는 동안 글자가 보여야 안심이 됩니다
+      rec.maxAlternatives = 1;
+      rec.continuous = false;
+      heard = '';
+
+      rec.onstart = function(){
+        on = true; mic.classList.add('on');
+        mic.setAttribute('aria-label', '듣는 중 — 다시 누르면 멈춥니다');
+        tell('듣고 있습니다… <b>단지 이름</b>이나 <b>동네</b>를 말씀하세요. '
+          + '<span style="opacity:.75">음성은 브라우저가 글자로 바꿉니다 — 진가 서버로 보내지 않습니다.</span>');
+      };
+      rec.onresult = function(e){
+        var txt = '';
+        for(var i = e.resultIndex; i < e.results.length; i++) txt += e.results[i][0].transcript;
+        txt = txt.trim();
+        if(!txt) return;
+        heard = txt;
+        q.value = txt;                               // 들은 말을 그대로 — 사람이 보고 고칠 수 있게
+        clearTimeout(timer); timer = setTimeout(run, 100);
+        tell('들은 말: <b>' + txt.replace(/[&<>]/g, '') + '</b>');
+      };
+      rec.onerror = function(e){
+        stop();
+        var why = {
+          'not-allowed': '마이크를 쓸 수 없습니다 — 주소창 옆에서 마이크를 허용해 주세요.',
+          'service-not-allowed': '브라우저가 음성 인식을 막았습니다.',
+          'no-speech': '소리가 들리지 않았습니다. 다시 눌러서 말씀해 보세요.',
+          'audio-capture': '마이크를 찾지 못했습니다.',
+          'network': '음성 인식 서버에 닿지 못했습니다.',
+        }[e.error] || ('음성 인식이 멈췄습니다 (' + e.error + ')');
+        tell(why, true);
+      };
+      rec.onend = function(){
+        stop();
+        if(heard) tell('들은 말: <b>' + heard.replace(/[&<>]/g, '') + '</b> — 틀렸으면 검색창에서 고치세요.');
+        else if(!say.classList.contains('warn')) tell('');
+      };
+      try{ rec.start(); }
+      catch(e){ stop(); tell('이미 듣고 있습니다. 잠시 뒤 다시 눌러 주세요.', true); }
+    });
+  })();
   q.addEventListener('input', function(){ clearTimeout(timer); timer = setTimeout(run, 120); });
   q.addEventListener('keydown', function(e){
     if(e.key === 'Enter'){ e.preventDefault(); clearTimeout(timer); run(); var f = res.querySelector('.hero-row'); if(f) f.click(); }

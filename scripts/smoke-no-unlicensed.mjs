@@ -293,3 +293,23 @@ test('KB 는 대장에서도 전면 금지로 못박혀 있다', () => {
   assert.equal(kb.allows.derive, false);
   assert.ok(kb.license.includes('이용허락 없음'));
 });
+
+/* ── 저장해야 하는 단계가 저장 인자를 달고 있는가 (2026-12-06) ───────────────
+   주간 작업이 `match-trades.mjs` 를 **--save 없이** 부르고 있었습니다.
+   그 스크립트는 --save 가 있어야 data/trade-match.json 을 씁니다.
+   없으면 짝짓기 결과를 로그에만 찍고 끝내는데, 다음 단계(build-trade-prices)는
+   그 파일을 읽습니다. 그래서 **매주 묵은 짝으로 시세를 계산**하고 있었고,
+   로그에는 매주 정상으로 보였습니다 — 새로 붙은 단지가 영영 시세에 못 들어갔습니다. */
+test('주간 작업이 짝짓기 결과를 저장한다', () => {
+  const b = fs.readFileSync(path.join(ROOT, 'scripts', 'weekly-report.bat'), 'utf8');
+  const live = b.split(/\r?\n/).filter(l => !/^\s*rem\b/i.test(l));
+  const line = live.find(l => l.includes('match-trades.mjs'));
+  assert.ok(line, '주간 작업에 match-trades 단계가 없습니다');
+  assert.match(line, /--save/,
+    'match-trades 를 --save 없이 부르면 계산만 하고 저장하지 않습니다 — 다음 단계가 묵은 짝을 읽습니다');
+
+  // 그 스크립트가 정말 --save 일 때만 쓰는지 함께 확인합니다(규칙이 바뀌면 이 테스트도 틀립니다)
+  const m = fs.readFileSync(path.join(ROOT, 'scripts', 'match-trades.mjs'), 'utf8');
+  assert.match(m, /includes\('--save'\)/,
+    'match-trades 가 더는 --save 로 저장을 가르지 않습니다 — 위 단언을 손봐야 합니다');
+});

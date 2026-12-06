@@ -317,3 +317,34 @@ test('주마다 바뀌는 자료를 force-cache 로 받지 않는다', () => {
   assert.ok(html.includes("fetch('search-index.json', { cache:'no-cache' })"),
     '검색 색인은 no-cache 로 받아야 합니다');
 });
+
+/* ── 음성으로 찾기 (2026-12-06) ─────────────────────────────────────────────
+   브라우저 점검으로는 확인할 수 없는 것들입니다 — 헤드리스 크롬에 진짜 인식기가 있어
+   흉내를 낼 수 없고, 진짜로 말을 시킬 수도 없습니다. 그래서 **소스에 적힌 약속**을 봅니다. */
+test('음성으로 찾기 — 한국어로, 말하는 동안 보이게, 안 되면 숨기고', () => {
+  const html = fs.readFileSync(path.join(ROOT, 'site', 'public', 'index.html'), 'utf8');
+
+  // 안 되는 브라우저에서는 **아예 내보이지 않습니다** — 눌러도 안 되는 단추가 더 나쁩니다
+  assert.match(html, /id="heroMic"[^>]*\shidden/, '마이크 단추는 hidden 으로 시작해야 합니다');
+  assert.ok(html.includes('window.SpeechRecognition || window.webkitSpeechRecognition'),
+    '두 이름을 모두 봐야 합니다(사파리는 webkit 접두)');
+  assert.ok(html.includes("if(!SR) return;"), '인식기가 없으면 단추를 내보이지 않고 끝내야 합니다');
+
+  assert.ok(html.includes("rec.lang = 'ko-KR'"), '한국어로 들어야 합니다');
+  assert.ok(html.includes('rec.interimResults = true'), '말하는 동안 글자가 보여야 안심이 됩니다');
+
+  // 받아쓰기는 단지 이름에서 자주 틀립니다 — 들은 말을 보여 주고 고칠 수 있어야 합니다
+  assert.ok(html.includes('들은 말'), '무엇으로 들었는지 적어야 합니다');
+  assert.ok(html.includes('검색창에서 고치세요'), '고칠 수 있다고 알려 줘야 합니다');
+
+  // 마이크를 막았을 때 무엇을 해야 하는지
+  assert.ok(html.includes("'not-allowed'"), '마이크 거부를 따로 다뤄야 합니다');
+  assert.match(html, /마이크를 쓸 수 없습니다[^']*허용/, '허용하는 방법을 알려 줘야 합니다');
+
+  // 음성이 진가 서버로 가지 않는다는 것과, 브라우저 제조사로는 간다는 것
+  assert.ok(html.includes('진가 서버로 보내지 않습니다'), '음성이 우리 서버로 오지 않는다고 적어야 합니다');
+  const legal = fs.readFileSync(path.join(ROOT, 'site', 'public', 'legal.html'), 'utf8');
+  assert.ok(legal.includes('음성으로 찾기'), '개인정보처리방침에 음성 항목이 있어야 합니다');
+  assert.match(legal, /크롬·엣지·사파리는 받아쓰기를 자기 회사 서버에서 합니다/,
+    '음성이 브라우저 제조사로 간다는 사실을 방침에 적어야 합니다');
+});

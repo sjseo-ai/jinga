@@ -87,7 +87,8 @@
     background-size:26px 26px;
     color:#EAF1F8; border-bottom:1px solid #0A1622;
   }
-  .head-inner{display:flex; align-items:flex-end; justify-content:space-between; gap:20px; padding:26px 0 24px; flex-wrap:wrap}
+  /* 좌우는 .wrap 의 22px 을 그대로 — 가로를 0으로 적으면 폭 1280 미만에서 글이 화면 끝에 붙습니다 */
+  .head-inner{display:flex; align-items:flex-end; justify-content:space-between; gap:20px; padding:26px 22px 24px; flex-wrap:wrap}
   .brand{display:flex; align-items:center; gap:14px}
   .mark{
     width:42px; height:42px; flex:0 0 42px; border-radius:9px;
@@ -198,7 +199,8 @@
 
   /* ── 상세검색 ── */
   .search-sec{margin-top:40px}
-  .market-block{padding:30px 0 60px}
+  /* 여백은 뷰가 스스로 듭니다([data-pane].on) — 껍데기에 두면 뷰가 꺼져도 남아 빈 구멍이 됩니다 */
+  .market-block{padding:0}
   .filters{margin-top:16px; padding:22px 22px 8px}
   .fgrid{display:grid; grid-template-columns:repeat(2,1fr); gap:18px 28px}
   .field{display:flex; flex-direction:column; gap:9px}
@@ -909,7 +911,8 @@
     overflow-x:auto; -webkit-overflow-scrolling:touch;
   }
   .quicknav-inner{
-    display:flex; gap:4px; padding:10px 0; white-space:nowrap;
+    /* 좌우는 .wrap 의 22px 을 그대로 — 가로를 0으로 적으면 「← 처음」이 화면 끝에 붙습니다 */
+    display:flex; gap:4px; padding:10px 22px; white-space:nowrap;
   }
   .quicknav a{
     font-size:14.5px; font-weight:700; color:var(--muted); text-decoration:none;
@@ -1708,10 +1711,16 @@
    너비를 읽고, 감춰진 칸에서 만들어진 그래프는 너비 0으로 그려져 열어도 깨져 있습니다.
    (이 화면은 이미 그 함정에 한 번 걸려 showMarketMap() 으로 다시 그리고 있습니다.)
    그래서 높이만 0으로 자르고 inert 로 키보드·스크린리더에서 뺍니다. */
-#view-realestate > main.wrap{padding:0}
 [data-pane].on{margin-top:26px; margin-bottom:34px}
 [data-pane]:not(.on){max-height:0; margin:0; padding-top:0; padding-bottom:0;
-  border-width:0; overflow:hidden}
+  border-width:0; overflow:hidden;
+  /* position:relative 가 **꼭** 필요합니다 — 안에 든 position:absolute 칸(스크린리더용
+     figcaption.visually-hidden 등)은 끼워 넣는 블록이 이 뷰가 아니면 overflow:hidden 을
+     빠져나가 **페이지를 늘립니다.** 실제로 477px 짜리 빈 꼬리가 생겼었습니다(2026-12-06).
+     켜지면 static 으로 돌아가므로 쌓임 순서에 영향이 없습니다. */
+  position:relative}
+/* 접힌 구역도 같은 이유로 */
+.fold:not(.open) .fold-body{position:relative}
 
 /* 첫 화면 입구 */
 .tiles{display:grid; gap:12px; grid-template-columns:repeat(auto-fit, minmax(230px, 1fr))}

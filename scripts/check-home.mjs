@@ -390,6 +390,52 @@ async function main() {
     })()`);
     ok('하위 뷰 안의 접힌 구역까지 한 번에 펴진다', revealed === '뷰켜짐/접기펴짐', `#flow-sec → ${revealed}`);
 
+    // ⑤-5 눈으로만 보이던 것 (2026-12-06)
+    //
+    // 아래 둘은 **화면을 찍어 보고서야** 찾았습니다. 그때까지 점검은 전부 통과였습니다.
+    // **첫 화면을 재야 합니다** — 앞 점검들이 다른 뷰로 옮겨 놓고 접기를 펴 둔 상태입니다.
+    //    (이 실수를 이미 두 번 했습니다. 재기 전에 처음 상태로 되돌립니다.)
+    await ev(send, `(() => {
+      if (window.jingaGoPane) window.jingaGoPane('home', { scroll: false });
+      document.querySelectorAll('.fold.open').forEach(f => f.querySelector('.fold-bar').click());
+      return 1;
+    })()`);
+    const look = JSON.parse(await ev(send, `(() => {
+      const w = document.documentElement.clientWidth;
+      const H = document.documentElement.scrollHeight;
+      const bodyBot = Math.round(document.body.getBoundingClientRect().bottom + scrollY);
+
+      // 잘린 칸은 빼고, 실제로 보이는 글자만 봅니다
+      const clipped = el => {
+        for (let n = el; n && n !== document.documentElement; n = n.parentElement) {
+          const cs = getComputedStyle(n);
+          if (cs.overflow !== 'visible' && parseFloat(cs.maxHeight) === 0) return true;
+          if (n.hasAttribute && n.hasAttribute('inert')) return true;
+        }
+        return false;
+      };
+      const edge = [];
+      document.querySelectorAll('body *').forEach(e => {
+        const cs = getComputedStyle(e);
+        if (cs.display === 'none' || cs.visibility === 'hidden') return;
+        if (clipped(e)) return;
+        const own = [...e.childNodes].filter(n => n.nodeType === 3 && n.textContent.trim()).join('');
+        if (!own || own.length < 2) return;
+        const r = e.getBoundingClientRect();
+        if (r.height < 4 || r.width < 4) return;
+        if (r.left >= 8 && r.right <= w - 8) return;
+        edge.push(Math.round(r.left) + '~' + Math.round(r.right) + ' "' +
+          e.textContent.replace(/\s+/g, ' ').trim().slice(0, 18) + '"');
+      });
+      return JSON.stringify({ tail: H - bodyBot, H, bodyBot, edge: edge.slice(0, 5), edgeN: edge.length });
+    })()`));
+    // 눈에는 「아래가 휑하게 빈」 화면으로 보입니다
+    ok('첫 화면에 빈 꼬리가 없다', look.tail <= 60,
+      `글은 ${look.bodyBot}px 에서 끝나는데 페이지는 ${look.H}px (빈 꼬리 ${look.tail}px)`);
+    // 안 넘치는 것과 여백이 있는 것은 다릅니다 — 「넘침 0px」은 이걸 통과시켰습니다
+    ok('글자가 화면 끝에 붙지 않는다', look.edgeN === 0,
+      look.edgeN ? `${look.edgeN}곳 — ${look.edge.join(' | ')}` : '좌우 여백 있음');
+
     // ⑥ 숫자 사고 · 콘솔
     const bad = /NaN|undefined원|Infinity/.test(panelAll);
     ok('숫자에 NaN·undefined 가 없다', !bad, bad ? (panelAll.match(/.{0,40}(NaN|undefined원|Infinity).{0,40}/) || [''])[0] : '');

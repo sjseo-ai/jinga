@@ -494,7 +494,7 @@ API 는 종전 전세의 월세를 **빈 값**으로 보냅니다 — `0` 으로
 ## 브라우저 점검
 
 ```
-npm run check:home       첫 화면 50건   (scripts/check-home.mjs · --live 로 라이브도)
+npm run check:home       첫 화면 52건   (scripts/check-home.mjs · --live 로 라이브도)
 npm run check:decision   /decision 41건 (scripts/check-decision.mjs · --live 로 라이브도)
 ```
 

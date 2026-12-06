@@ -375,6 +375,62 @@ async function main() {
     await ev(send, `(() => { const q = document.getElementById('heroQ'); q.value = ''; q.blur();
       const r = document.getElementById('heroRes'); if (r) r.hidden = true; return 1; })()`);
 
+    // ⑤-6 검색 → 본 단지 → 보고서 (2026-12-06)
+    //
+    // 세 기능이 따로 놀고 있었습니다: 검색하면 눌러 들어가고 끝, 돌아오면 0에서 다시 시작,
+    // 보고서 구독은 방금 본 단지와 아무 관계 없는 조건을 손으로 적어야 했습니다.
+    //
+    // 기록은 **이 기기에만** 둡니다(로그인 없음). 그래서 두 가지를 함께 잡습니다:
+    //  ㉮ 고리가 실제로 이어지는가 — 기록 → 목록 → 조건 → 보고서 화면
+    //  ㉯ 기기에만 남는다는 것을 **적어 두었는가**, 그리고 **지울 수 있는가**
+    const link = JSON.parse(await ev(send, `(() => {
+      window.jingaRecent.clear();
+      const hiddenAtFirst = document.getElementById('recentBox').hidden;
+      window.jingaRecent.add({ k:'A13583507', name:'은마', gu:'강남구', dong:'대치동',
+        slug:'186-은마', code:'A13583507', m2:84, amt:335029, to:'/decision/?c=A13583507' });
+      window.jingaRecent.add({ k:'A10025850', name:'헬리오시티', gu:'송파구', dong:'가락동',
+        slug:'32148-헬리오시티', code:'A10025850', m2:100, amt:417146, to:'/decision/?c=A10025850' });
+      const box = document.getElementById('recentBox');
+      const items = box.querySelectorAll('.recent-it').length;
+      const note = (document.getElementById('recentN') || {}).textContent || '';
+      const lockedBefore = document.getElementById('recentToMail').disabled;
+
+      // 검색창을 비우고 누르면 최근 본 단지가 떠야 합니다
+      const q = document.getElementById('heroQ');
+      q.value = ''; q.dispatchEvent(new Event('focus'));
+      const drop = (document.querySelector('#heroRes .hero-grp') || {}).textContent || '';
+      document.getElementById('heroRes').hidden = true;
+
+      // 둘 다 골라 보고서로
+      box.querySelectorAll('.recent-it input').forEach(cb => cb.click());
+      document.getElementById('recentToMail').click();
+      const gus = [...document.querySelectorAll('#m-gu .chip.on')].map(c => c.dataset.v);
+      const v = id => Number((document.getElementById(id) || {}).value) || 0;
+      const pane = [...new Set([...document.querySelectorAll('[data-pane].on')].map(e => e.dataset.pane))];
+
+      // 되돌려 놓습니다 — 뒤 점검이 처음 상태를 봅니다
+      window.jingaRecent.clear();
+      if (window.jingaGoPane) window.jingaGoPane('home', { scroll:false });
+      return JSON.stringify({ hiddenAtFirst, items, note, lockedBefore, drop, gus, pane,
+        bMin: v('m-budget-min'), bMax: v('m-budget'), aMin: v('m-area'), aMax: v('m-area-max'),
+        wiped: document.getElementById('recentBox').hidden });
+    })()`));
+    ok('기록이 없으면 첫 화면이 깨끗하다', link.hiddenAtFirst === true, '자리를 차지하지 않습니다');
+    ok('본 단지가 첫 화면에 쌓인다', link.items === 2, `${link.items}곳`);
+    ok('검색창을 비우면 최근 본 단지가 뜬다', /최근 본 단지/.test(link.drop), link.drop.trim().slice(0, 22));
+    ok('고르기 전에는 보고서 단추가 잠겨 있다', link.lockedBefore === true);
+    // 이게 끊기면 세 기능이 다시 따로 놉니다
+    ok('고른 단지의 자치구가 보고서에 채워진다',
+      link.gus.includes('강남구') && link.gus.includes('송파구'), link.gus.join(' · ') || '(없음)');
+    // 딱 맞춰 자르면 보고서에 그 단지 말고 아무것도 안 걸립니다
+    ok('예산·면적이 한 점이 아니라 범위로 채워진다',
+      link.bMax > link.bMin && link.aMax > link.aMin,
+      `${link.bMin}~${link.bMax}억 · ${link.aMin}~${link.aMax}㎡`);
+    ok('보고서 화면까지 데려간다', link.pane.join(',') === 'mail', link.pane.join(',') || '(없음)');
+    // 로그인이 없으므로 기기에 남습니다 — 그 사실과 지우는 길이 함께 있어야 합니다
+    ok('이 기기에만 남는다고 적는다', /이 기기에만/.test(link.note), link.note);
+    ok('기록을 지울 수 있다', link.wiped === true);
+
     // ⑤-3 접는 구역 (2026-12-06)
     //
     // 첫 화면이 휴대전화에서 **20.6장(17,354px)** 이었습니다. 긴 읽을거리 6개를 접었습니다.

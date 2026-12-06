@@ -32,6 +32,7 @@ site/public/sitemap.xml
 data/trades-*.json
 data/rents-*.json
 data/trade-match.json
+data/trade-match-*.json
 
 # 이용허락이 확정되지 않은 원천의 내부 작업 사본 — 배포도 커밋도 하지 않습니다
 data/work/

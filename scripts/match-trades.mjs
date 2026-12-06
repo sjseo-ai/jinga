@@ -22,6 +22,19 @@ const TRADES = path.join(ROOT, 'data', 'trades-seoul.json');
 const OUT = path.join(ROOT, 'data', 'trade-match.json');
 
 /**
+ * 공식 목록의 지역 이름을 **거래 쪽 단위에 맞춥니다.**
+ * 공식 목록은 구 단위(수원장안구)이고 경기 실거래는 시 단위(수원시)로 모읍니다.
+ * 경기에서 구가 있는 시는 모두 이름이 두 글자라 「앞 2자 + 시」로 묶입니다.
+ * 서울(○○구)과 구가 없는 시(구리시·하남시)는 그대로 둡니다.
+ */
+export function toSi(gu) {
+  const g = String(gu || '');
+  if (!g.endsWith('구')) return g;              // 구리시·하남시·남양주시…
+  if (/^(종로|중|용산|성동|광진|동대문|중랑|성북|강북|도봉|노원|은평|서대문|마포|양천|강서|구로|금천|영등포|동작|관악|서초|강남|송파|강동)구$/.test(g)) return g;  // 서울 자치구
+  return g.slice(0, 2) + '시';                  // 수원장안구 → 수원시
+}
+
+/**
  * 이름 고르기. 실제로 어긋난 것들을 보고 정한 규칙입니다(2026-11-19, 서울 12개월 실거래 대조).
  *   상계주공7(고층)   ↔ 상계주공7단지      → 고층·저층, N단지의 '단지'를 뗍니다
  *   에스케이북한산시티 ↔ SK북한산시티아파트  → 한글 음차를 영문 약자로, '아파트'를 뗍니다
@@ -192,15 +205,30 @@ export function report(trades, kaptByComplex, kbRows, official = null) {
 }
 
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
-  if (!fs.existsSync(TRADES)) { console.error('data/trades-seoul.json 이 없습니다 — npm run trades:seoul 먼저'); process.exit(1); }
-  const T = JSON.parse(fs.readFileSync(TRADES, 'utf8'));
-  const kapt = JSON.parse(fs.readFileSync(path.join(ROOT, 'site/public/kapt-seoul.json'), 'utf8')).byComplex;
-  const kb = JSON.parse(fs.readFileSync(path.join(ROOT, 'site/public/kb-seoul-complexes.json'), 'utf8')).complexes;
+  const region = (process.argv.find(a => a.startsWith('--region=')) || '').slice(9) || 'seoul';
+  const tradesFile = region === 'seoul' ? TRADES : path.join(ROOT, 'data', `trades-${region}.json`);
+  const outFile = region === 'seoul' ? OUT : path.join(ROOT, 'data', `trade-match-${region}.json`);
+  if (!fs.existsSync(tradesFile)) {
+    console.error(`${path.relative(ROOT, tradesFile)} 이 없습니다 — 먼저 실거래를 받으세요`); process.exit(1);
+  }
+  const T = JSON.parse(fs.readFileSync(tradesFile, 'utf8'));
+  // 서울만 KB 목록을 **별칭으로** 곁들입니다. 경기는 KB 자료가 없고 만들지 않습니다(이용허락 없음).
+  const readIf = (f, pick) => { try { return pick(JSON.parse(fs.readFileSync(path.join(ROOT, f), 'utf8'))); } catch { return null; } };
+  const kapt = (region === 'seoul' && readIf('site/public/kapt-seoul.json', j => j.byComplex)) || {};
+  const kb = (region === 'seoul' && readIf('site/public/kb-seoul-complexes.json', j => j.complexes)) || [];
   // 공식 단지목록이 **기준**입니다. 없으면 예전처럼 KB 기준으로 돌지만, 그 경우 어긋난 짝을 검산할 수 없습니다.
   let official = null;
-  const OFF = path.join(ROOT, 'site/public/kapt-list-seoul.json');
-  if (fs.existsSync(OFF)) official = JSON.parse(fs.readFileSync(OFF, 'utf8')).byCode;
-  else console.log('⚠ kapt-list-seoul.json 이 없습니다 — 공식 목록 없이 KB 기준으로 맞춥니다(npm run kapt:list)');
+  const OFF = path.join(ROOT, `site/public/kapt-list-${region}.json`);
+  if (fs.existsSync(OFF)) {
+    official = JSON.parse(fs.readFileSync(OFF, 'utf8')).byCode;
+    // 지역 이름 단위를 거래 쪽에 맞춥니다 — 안 맞추면 자치구 검산이 전부 「어긋남」이 됩니다
+    official = Object.fromEntries(Object.entries(official).map(([k, v]) => [k, { ...v, gu: toSi(v.gu) }]));
+  } else if (region === 'seoul') {
+    console.log('⚠ kapt-list-seoul.json 이 없습니다 — 공식 목록 없이 KB 기준으로 맞춥니다(npm run kapt:list)');
+  } else {
+    console.error(`site/public/kapt-list-${region}.json 이 없습니다 — node scripts/build-kapt-list.mjs ${region} 먼저`);
+    process.exit(1);
+  }
   const r = report(T.trades, kapt, kb, official);
   console.log(`${r.officialBased ? '공식 단지목록' : 'K-apt(KB 기준)'} ${r.kaptComplexes.toLocaleString('ko-KR')}곳(색인 ${r.indexSize}) · 실거래 단지 ${r.complexes.toLocaleString('ko-KR')}곳`);
   console.log(`맞음 ${r.ok} · 느슨하게 맞음 ${r.loose} · 여럿 겹침 ${r.ambiguous} · 못 맞춤 ${r.miss}`);
@@ -214,7 +242,7 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
   console.log(`(참고) 실거래 단지 전체 기준 ${r.complexRate}% · 거래 건수 기준 ${r.tradeRate}%`);
   console.log(`거래 10건 이상인데 못 맞춘 곳: ${r.bigMisses.map(m => `${m.name}(${m.dong} ${m.n}건)`).join(' / ') || '없음'}`);
   if (process.argv.includes('--save')) {
-    fs.writeFileSync(OUT, JSON.stringify({ generatedAt: new Date().toISOString(), rate: r.complexRate, pairs: r.pairs }));
-    console.log(`→ data/trade-match.json (${r.pairs.length}쌍)`);
+    fs.writeFileSync(outFile, JSON.stringify({ generatedAt: new Date().toISOString(), region, rate: r.complexRate, pairs: r.pairs }));
+    console.log(`→ ${path.relative(ROOT, outFile).split(path.sep).join('/')} (${r.pairs.length}쌍)`);
   }
 }

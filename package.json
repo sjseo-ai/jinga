@@ -61,7 +61,8 @@
     "molit:scope": "node scripts/molit-scope.mjs",
     "trades:gyeonggi": "node scripts/build-trades.mjs --region=gyeonggi",
     "kapt:list:gyeonggi": "node scripts/build-kapt-list.mjs gyeonggi",
-    "trades:match:gyeonggi": "node scripts/match-trades.mjs --region=gyeonggi"
+    "trades:match:gyeonggi": "node scripts/match-trades.mjs --region=gyeonggi",
+    "mail:check": "node scripts/mail-check.mjs"
   },
   "devDependencies": {
     "wrangler": "^4.0.0"

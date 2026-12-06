@@ -3540,10 +3540,24 @@ window.jingaRentRatio = function(gu, dong){        // {ratio, cells} 또는 null
   var lastCs = [];       // 방금 그린 단지 줄들 — 누를 때 어떤 단지였는지 되찾으려고
   var won = function(v){ return v == null ? '' : Number(v).toLocaleString('ko-KR') + '만원'; };
 
+  /* 사람이 부르는 이름과 공식 이름이 다를 때가 많습니다 —
+     「올림픽 선수촌」 ↔ 「올림픽선수기자촌아파트」. 앞글자가 맞아야 찾히는데 뒤가 다릅니다.
+     그래서 **못 찾았을 때만** 앞글자를 줄여 다시 찾습니다. 찾은 것이 있으면 손대지 않습니다. */
+  function findLoose(k){
+    if(k.length < 4) return [];
+    for(var cut = k.length - 1; cut >= 3; cut--){
+      var got = findComplex(k.slice(0, cut));
+      if(got.length) return got;
+    }
+    return [];
+  }
+
   function render(raw){
     var k = norm(raw);
     var html = '', n = 0;
     var cs = findComplex(k);
+    var loose = false;
+    if(!cs.length){ cs = findLoose(k); loose = cs.length > 0; }
     var rs0 = (window.jingaFindRegion ? window.jingaFindRegion(raw.replace(/\s+/g, '')) : []) || [];
     /* 「송파」·「대치동」처럼 **지역 이름과 딱 맞으면** 지역을 위로 올립니다 —
        그렇게 치는 사람은 대개 단지가 아니라 동네를 찾습니다. */
@@ -3565,7 +3579,7 @@ window.jingaRentRatio = function(gu, dong){        // {ratio, cells} 또는 null
     rows = rs0;
     if(regionFirst) html += regionBlock();
     if(cs.length){
-      html += '<div class="hero-grp">단지 ' + cs.length + '곳</div>';
+      html += '<div class="hero-grp">' + (loose ? '혹시 이건가요 — 비슷한 이름 ' : '단지 ') + cs.length + '곳</div>';
       lastCs = cs;
       cs.forEach(function(r, ci){
         var to = r[4] ? '/decision/?c=' + encodeURIComponent(r[4]) : (r[3] ? '/apt/' + r[3] + '/' : '');
@@ -3643,7 +3657,7 @@ window.jingaRentRatio = function(gu, dong){        // {ratio, cells} 또는 null
     if(!SR) return;                                  // hidden 인 채로 둡니다
     mic.hidden = false;
 
-    var rec = null, on = false, heard = '';
+    var rec = null, on = false, heard = '', told = false;
     var tell = function(t, warn){ say.innerHTML = t; say.classList.toggle('warn', !!warn); };
 
     function stop(){
@@ -3664,8 +3678,11 @@ window.jingaRentRatio = function(gu, dong){        // {ratio, cells} 또는 null
       rec.onstart = function(){
         on = true; mic.classList.add('on');
         mic.setAttribute('aria-label', '듣는 중 — 다시 누르면 멈춥니다');
-        tell('듣고 있습니다… <b>단지 이름</b>이나 <b>동네</b>를 말씀하세요. '
-          + '<span style="opacity:.75">음성은 브라우저가 글자로 바꿉니다 — 진가 서버로 보내지 않습니다.</span>');
+        // 처음 한 번만 길게 — 매번 같은 문장을 읽게 하지 않습니다
+        tell(told ? '듣고 있습니다…'
+          : '듣고 있습니다… <b>단지 이름</b>이나 <b>동네</b>를 말씀하세요.'
+            + ' <span style="opacity:.7">음성은 브라우저가 글자로 바꿉니다 — 진가 서버로 보내지 않습니다.</span>');
+        told = true;
       };
       rec.onresult = function(e){
         var txt = '';
@@ -3673,9 +3690,9 @@ window.jingaRentRatio = function(gu, dong){        // {ratio, cells} 또는 null
         txt = txt.trim();
         if(!txt) return;
         heard = txt;
-        q.value = txt;                               // 들은 말을 그대로 — 사람이 보고 고칠 수 있게
-        clearTimeout(timer); timer = setTimeout(run, 100);
-        tell('들은 말: <b>' + txt.replace(/[&<>]/g, '') + '</b>');
+        // **글자만** 보여 줍니다. 중간 결과마다 검색하면 결과가 계속 바뀌어 어지럽습니다.
+        q.value = txt;
+        tell('듣고 있습니다… <b>' + txt.replace(/[&<>]/g, '') + '</b>');
       };
       rec.onerror = function(e){
         stop();
@@ -3690,8 +3707,13 @@ window.jingaRentRatio = function(gu, dong){        // {ratio, cells} 또는 null
       };
       rec.onend = function(){
         stop();
-        if(heard) tell('들은 말: <b>' + heard.replace(/[&<>]/g, '') + '</b> — 틀렸으면 검색창에서 고치세요.');
-        else if(!say.classList.contains('warn')) tell('');
+        if(!heard){ if(!say.classList.contains('warn')) tell(''); return; }
+        // 말이 끝났을 때 **한 번만** 찾습니다
+        clearTimeout(timer);
+        run();
+        // 결과가 떠도 포커스가 마이크에 있으면 키보드로 고를 수 없습니다 — 검색창으로 돌려줍니다
+        try{ q.focus(); q.setSelectionRange(q.value.length, q.value.length); }catch(e){}
+        tell('<b>' + heard.replace(/[&<>]/g, '') + '</b> 로 들었습니다 — 다르면 고쳐서 찾으세요.');
       };
       try{ rec.start(); }
       catch(e){ stop(); tell('이미 듣고 있습니다. 잠시 뒤 다시 눌러 주세요.', true); }

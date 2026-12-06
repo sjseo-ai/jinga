@@ -334,8 +334,19 @@ test('음성으로 찾기 — 한국어로, 말하는 동안 보이게, 안 되�
   assert.ok(html.includes('rec.interimResults = true'), '말하는 동안 글자가 보여야 안심이 됩니다');
 
   // 받아쓰기는 단지 이름에서 자주 틀립니다 — 들은 말을 보여 주고 고칠 수 있어야 합니다
-  assert.ok(html.includes('들은 말'), '무엇으로 들었는지 적어야 합니다');
-  assert.ok(html.includes('검색창에서 고치세요'), '고칠 수 있다고 알려 줘야 합니다');
+  // 문구는 바뀔 수 있으니 **뜻**을 봅니다: 무엇으로 들었는지 + 고칠 수 있다
+  assert.ok(/로 들었습니다|들은 말/.test(html), '무엇으로 들었는지 적어야 합니다');
+  assert.ok(/고쳐서 찾으세요|검색창에서 고치세요/.test(html), '고칠 수 있다고 알려 줘야 합니다');
+  // 말하는 중간마다 검색하면 결과가 계속 바뀌어 어지럽습니다 — 끝났을 때 한 번만
+  const onend = html.indexOf('rec.onend');
+  assert.ok(onend > 0 && html.slice(onend, onend + 500).includes('run();'),
+    '검색은 말이 끝났을 때(onend) 한 번만 해야 합니다');
+  const onresult = html.indexOf('rec.onresult');
+  assert.ok(onresult > 0 && !html.slice(onresult, onresult + 500).includes('setTimeout(run'),
+    '중간 결과마다 검색하면 결과가 계속 바뀌어 어지럽습니다');
+  // 못 찾으면 줄여서 다시 — 부르는 이름과 공식 이름이 다를 때가 많습니다
+  assert.ok(html.includes('function findLoose'), '못 찾았을 때 줄여서 다시 찾아야 합니다');
+  assert.ok(html.includes('혹시 이건가요'), '줄여서 찾은 것은 그렇다고 적어야 합니다');
 
   // 마이크를 막았을 때 무엇을 해야 하는지
   assert.ok(html.includes("'not-allowed'"), '마이크 거부를 따로 다뤄야 합니다');

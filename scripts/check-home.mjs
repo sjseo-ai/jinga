@@ -455,6 +455,25 @@ async function main() {
     ok('무엇을 하는 단추인지 읽어 줄 수 있다', /음성|듣는/.test(mic.label), mic.label || '(이름 없음)');
     ok('들은 말을 적을 자리가 있다', mic.say === true, '#heroSay');
 
+    // 사람이 부르는 이름과 공식 이름이 다를 때가 많습니다 —
+    // 「올림픽 선수촌」의 공식 이름은 「올림픽선수기자촌아파트」 입니다.
+    // 받아쓰기가 그렇게 내놓으면 앞글자 맞추기로는 못 찾으므로, **줄여서 다시** 찾습니다.
+    const loose = JSON.parse(await ev(send, `(() => new Promise(done => {
+      const q = document.getElementById('heroQ');
+      q.focus(); q.value = '올림픽 선수촌';
+      q.dispatchEvent(new Event('input', { bubbles: true }));
+      setTimeout(() => {
+        const res = document.getElementById('heroRes');
+        const grp = res ? (res.querySelector('.hero-grp') || {}).textContent || '' : '';
+        const row = res ? res.querySelector('.hero-row[data-to]') : null;
+        q.value = ''; q.blur(); if (res) { res.hidden = true; res.innerHTML = ''; }
+        done(JSON.stringify({ grp, first: row ? row.textContent.replace(/s+/g, ' ').trim().slice(0, 30) : '' }));
+      }, 1800);
+    }))()`));
+    ok('부르는 이름이 달라도 줄여서 찾아 준다', /선수기자촌/.test(loose.first),
+      `「올림픽 선수촌」 → ${loose.first || '(못 찾음)'}`);
+    ok('줄여서 찾은 것은 그렇다고 적는다', /혹시 이건가요/.test(loose.grp), loose.grp.trim().slice(0, 26));
+
     // ⑤-3 접는 구역 (2026-12-06)
     //
     // 첫 화면이 휴대전화에서 **20.6장(17,354px)** 이었습니다. 긴 읽을거리 6개를 접었습니다.

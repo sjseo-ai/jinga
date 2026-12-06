@@ -1,10 +1,15 @@
 // 단지·자치구 정적 페이지(_pages.mjs) 스모크 테스트 — 글자만 만들어 보는 순수 계산
 import test from 'node:test';
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import assert from 'node:assert/strict';
 import {
   esc, slug, aptPath, guPath, usedText, parkPerHouse, parkText, areaMix, rentPct, sourcesAgree, parkAdvice,
   aptPage, guPage, hubPage, sitemap, SITE,
 } from '../scripts/_pages.mjs';
+
+const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 
 const C = {
   id: 1747, name: '청계현대', gu: '성동구', dong: '마장동', far: 334,
@@ -281,4 +286,34 @@ test('실거래 자료가 없는 자치구는 평당가 칸이 통째로 빠진�
   const p = guPage('광진구', rows, { region: 'seoul', kaptAsOf: '2026.10.12' });
   assert.ok(!p.html.includes('평당'), '없으면 아예 안 싣습니다');
   assert.ok(!p.title.includes('평당'));
+});
+
+/* ── 주마다 바뀌는 자료를 옛것으로 보여 주지 않기 (2026-12-06) ───────────────
+   `search-index.json` 은 주간 작업이 매주 다시 만듭니다 — 단지·보고서 코드·시세가 바뀝니다.
+   그런데 첫 화면이 `cache:'force-cache'` 로 받고 있었습니다. force-cache 는 **신선도를 묻지 않고**
+   캐시본을 씁니다. 그래서 한 번 받은 브라우저는 색인이 갱신돼도 옛것을 계속 썼고,
+   라이브에서 「은마」가 "거래 없음"으로 나와서야 들켰습니다.
+   브라우저 점검으로는 못 잡습니다(캐시 상태에 따라 통과합니다) — 소스에서 막습니다. */
+test('주마다 바뀌는 자료를 force-cache 로 받지 않는다', () => {
+  const html = fs.readFileSync(path.join(ROOT, 'site', 'public', 'index.html'), 'utf8');
+  const WEEKLY = ['search-index.json', 'trade-gu-seoul.json', 'rent-gu-seoul.json', 'decision-index.json'];
+  for (const f of WEEKLY) {
+    let at = 0;
+    for (;;) {
+      const i = html.indexOf(f, at);
+      if (i < 0) break;
+      at = i + f.length;
+      // 그 자리가 fetch 호출인지 보고, 호출 괄호가 닫히는 데까지만 봅니다
+      const head = html.slice(Math.max(0, i - 40), i);
+      if (!head.includes('fetch(')) continue;
+      const tail = html.slice(i, i + 160);
+      const end = tail.indexOf(')');
+      const opts = end < 0 ? tail : tail.slice(0, end);
+      assert.ok(!opts.includes('force-cache'),
+        f + ' 를 force-cache 로 받고 있습니다 — 갱신돼도 옛 자료를 계속 보여 줍니다');
+    }
+  }
+  // 색인은 쓰기 전에 서버에 물어봐야 합니다
+  assert.ok(html.includes("fetch('search-index.json', { cache:'no-cache' })"),
+    '검색 색인은 no-cache 로 받아야 합니다');
 });

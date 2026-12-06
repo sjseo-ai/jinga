@@ -1494,7 +1494,22 @@
   .hero-row .sub{ font-size:12.5px; color:var(--muted); }
   .hero-row .go{ margin-left:auto; font-size:12px; font-weight:700; color:var(--blue); white-space:nowrap; }
   .hero-row .go.plain{ color:var(--muted-2); font-weight:500; }
+  /* 오른쪽 값 묶음 — 추정 시세와 「어디로 가는지」를 두 줄로 */
+  .hero-row .hero-l{ min-width:0; flex:1; }
+  .hero-row .hero-r{ margin-left:auto; text-align:right; white-space:nowrap; display:flex;
+    flex-direction:column; align-items:flex-end; gap:2px; }
+  .hero-row .hero-r .go{ margin-left:0; }
+  .hero-row .amt{ font-size:14.5px; font-weight:800; color:var(--text); letter-spacing:-.01em;
+    font-variant-numeric:tabular-nums; }
+  .hero-row .amt.none{ font-size:12.5px; font-weight:600; color:var(--muted-2); }
+  @media (max-width:420px){
+    .hero-row .nm{ font-size:14.5px; }
+    .hero-row .sub{ font-size:12px; }
+    .hero-row .amt{ font-size:14px; }
+  }
   .hero-none{ padding:16px 14px; font-size:13.5px; color:var(--muted); }
+  .hero-foot{ padding:9px 14px 11px; font-size:12px; line-height:1.5; color:var(--muted-2);
+    background:var(--bg); border-top:1px solid var(--line); }
 
   .gd-stats{
     /* auto-fit 은 못 맞추면 조용히 접습니다 — 데스크톱에서 이 패널이 250px 라 2+1 이 됐습니다.
@@ -3419,7 +3434,12 @@ window.jingaRentRatio = function(gu, dong){        // {ratio, cells} 또는 null
   function load(){
     if(IDX) return Promise.resolve(IDX);
     if(loading) return loading;
-    loading = fetch('search-index.json', { cache:'force-cache' })
+    /* `no-cache` 는 「받지 말라」가 아니라 **「쓰기 전에 서버에 물어보라」** 입니다.
+       색인은 주간 작업이 매주 다시 만듭니다(단지·보고서 코드·시세가 바뀝니다).
+       force-cache 로 두었더니 한 번 받은 브라우저가 **갱신돼도 옛 색인을 계속 썼습니다** —
+       라이브에서 「은마」가 "거래 없음"으로 나와 들켰습니다(2026-12-06).
+       바뀐 게 없으면 304 라 값이 거의 들지 않고, 다른 주간 파일들도 모두 이 방식입니다. */
+    loading = fetch('search-index.json', { cache:'no-cache' })
       .then(function(r){ return r.ok ? r.json() : null; })
       .then(function(j){
         if(!j || !j.rows) return null;
@@ -3482,9 +3502,18 @@ window.jingaRentRatio = function(gu, dong){        // {ratio, cells} 또는 null
         var to = r[4] ? '/decision/?c=' + encodeURIComponent(r[4]) : (r[3] ? '/apt/' + r[3] + '/' : '');
         if(!to) return;
         n++;
+        /* 뒤 5칸: [평당가, 추정시세, 면적㎡, 거래건수, 등급] — 거래가 있는 단지에만 붙습니다 */
+        var has = r.length > 5 && r[6] > 0;
+        var sub = esc(r[1]) + ' ' + esc(r[2]);
+        if(has) sub += ' · ' + r[7] + '㎡ · 최근 3개월 ' + r[8] + '건';
+        /* 추정값 하나만 크게 띄우면 확실해 보입니다 — 건수를 늘 곁에 둡니다 */
+        var amt = has
+          ? '<span class="amt">' + esc(typeof fmtEok === 'function' ? fmtEok(r[6]) : won(r[6])) + '</span>'
+          : '<span class="amt none">거래 없음</span>';
         html += '<button type="button" class="hero-row" role="option" data-to="' + esc(to) + '">'+
-          '<span><span class="nm">' + esc(r[0]) + '</span> <span class="sub">' + esc(r[1]) + ' ' + esc(r[2]) + '</span></span>'+
-          '<span class="go' + (r[4] ? '' : ' plain') + '">' + (r[4] ? '사업성 판단 →' : '단지 정보 →') + '</span></button>';
+          '<span class="hero-l"><span class="nm">' + esc(r[0]) + '</span> <span class="sub">' + sub + '</span></span>'+
+          '<span class="hero-r">' + amt +
+          '<span class="go' + (r[4] ? '' : ' plain') + '">' + (r[4] ? '사업성 판단 →' : '단지 정보 →') + '</span></span></button>';
       });
     }
     if(!regionFirst) html += regionBlock();
@@ -3496,6 +3525,8 @@ window.jingaRentRatio = function(gu, dong){        // {ratio, cells} 또는 null
         '<span class="go">커뮤니티 →</span></button>';
       n++;
     }
+    if(n && cs.length && IDX) html += '<div class="hero-foot">금액은 <b>국토교통부 실거래가</b>로 계산한 추정값입니다 — '+
+      '매물 호가가 아닙니다. 거래가 적을수록 흔들립니다.' + (IDX.asOfYM ? ' 기준월 ' + String(IDX.asOfYM).slice(0,4) + '년 ' + Number(String(IDX.asOfYM).slice(4)) + '월.' : '') + '</div>';
     if(!n && IDX) html = '<div class="hero-none">찾는 것이 없습니다. 단지 이름 · 자치구 · 법정동으로 찾아보세요.</div>';
     if(!IDX && !rs0.length) html = '<div class="hero-none">불러오는 중…</div>';
     res.innerHTML = html;

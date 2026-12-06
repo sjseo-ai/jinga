@@ -164,6 +164,28 @@ export async function buildPages({ quiet = false } = {}) {
     } catch { say('decision-index.json 이 없습니다 — 검색 결과는 전부 단지 페이지로 보냅니다'); return new Map(); }
   })();
 
+  /* 단지마다 **대표 한 줄**을 뽑습니다 — 거래가 가장 많은 면적(사람들이 실제로 사고파는 평형).
+     국토교통부 실거래 파생이라 공개에 제한이 없습니다. KB 자료는 쓰지 않습니다. */
+  const priceOf = (() => {
+    let T;
+    try { T = JSON.parse(fs.readFileSync(path.join(PUB, 'trade-price-seoul.json'), 'utf8')); }
+    catch { say('trade-price-seoul.json 이 없습니다 — 검색 결과에 시세를 싣지 않습니다'); return () => null; }
+    if (T.keyedBy !== 'kaptCode') { say(`시세 파일이 ${T.keyedBy} 로 묶여 있어 시세를 싣지 않습니다`); return () => null; }
+    const by = T.byComplex || {};
+    return code => {
+      const c = code && by[code];
+      const list = (c && c.areas || []).filter(a => a && a.amount > 0);
+      if (!list.length) return null;
+      // 거래가 가장 많은 면적, 같으면 큰 면적
+      const best = list.reduce((x, y) => (y.n > x.n || (y.n === x.n && y.area > x.area) ? y : x));
+      return [best.perPyeong, best.amount, best.area, best.n, best.grade || ''];
+    };
+  })();
+  const asOfYM = (() => {
+    try { return JSON.parse(fs.readFileSync(path.join(PUB, 'trade-price-seoul.json'), 'utf8')).asOfYM || ''; }
+    catch { return ''; }
+  })();
+
   const rows = [];
   const used = new Set();
   // ㉮ 단지 페이지가 있는 곳 — 주소(slug)를 아는 유일한 자리
@@ -172,7 +194,8 @@ export async function buildPages({ quiet = false } = {}) {
       const slug = aptPath(r).replace(/^\/apt\//, '').replace(/\/$/, '');
       const code = r.k && r.k.code && report.has(r.k.code) ? r.k.code : 0;
       if (code) used.add(code);
-      rows.push([r.name, r.gu, r.dong, slug, code]);
+      // 시세는 보고서 유무와 상관없이 K-apt 단지코드로 찾습니다
+      rows.push([r.name, r.gu, r.dong, slug, code].concat(priceOf(r.k && r.k.code) || []));
     }
   }
   // ㉯ 보고서만 있는 곳 — KB 목록에 없어 페이지가 없습니다. 빼면 검색에서 사라집니다
@@ -180,7 +203,7 @@ export async function buildPages({ quiet = false } = {}) {
   let onlyReport = 0;
   for (const [code, c] of report) {
     if (used.has(code)) continue;
-    rows.push([c.name, c.gu, c.dong, 0, code]);
+    rows.push([c.name, c.gu, c.dong, 0, code].concat(priceOf(code) || []));
     onlyReport++;
   }
   // 같은 글자로 시작하는 것끼리 몰려 있으면 앞에서부터 훑을 때 빨리 끝납니다
@@ -191,16 +214,21 @@ export async function buildPages({ quiet = false } = {}) {
     // 공개되는 자료 파일이라 **출처를 밝힙니다**(smoke-no-unlicensed 가 확인).
     // 이름·자치구·법정동은 2,655줄 **전부** 공식 단지목록 값임을 재서 확인했습니다(2026-12-03).
     source: '국토교통부 공동주택 단지목록(공공데이터포털 15057332, 이용허락범위 제한 없음) — 이름·자치구·법정동. '
-      + '주소 슬러그는 진가 단지 페이지의 주소, 보고서 코드는 K-apt 단지코드입니다. 시세·가격은 들어 있지 않습니다.',
-    note: '첫 화면 통합검색용. [이름, 자치구, 법정동, 주소슬러그, 보고서코드|0] — 코드가 0 이면 사업성 판단 보고서가 없는 단지입니다',
+      + '시세는 국토교통부 아파트 매매 실거래가(15126468, 이용허락범위 제한 없음)에서 계산한 추정값입니다 — '
+      + `기준월 ${asOfYM || '(모름)'}, 최근 3개월 거래의 중앙값. KB 등 이용허락 없는 자료는 한 칸도 들어 있지 않습니다. `
+      + '주소 슬러그는 진가 단지 페이지의 주소, 보고서 코드는 K-apt 단지코드입니다.',
+    note: '첫 화면 통합검색용. [이름, 자치구, 법정동, 주소슬러그, 보고서코드|0, 평당가(만원), 추정시세(만원), 면적(㎡), 거래건수, 등급] — '
+      + '뒤 5칸은 거래가 있는 단지에만 붙습니다. 대표 면적은 거래가 가장 많은 면적입니다',
+    asOfYM,
     counts: { complexes: rows.length, withReport: rows.filter(r => r[4]).length,
-      withPage: rows.filter(r => r[3]).length, onlyReport },
+      withPage: rows.filter(r => r[3]).length, onlyReport,
+      priced: rows.filter(r => r.length > 5).length },
     rows,
   };
   fs.writeFileSync(path.join(PUB, 'search-index.json'), JSON.stringify(index));
   say(`search-index.json — 단지 ${index.counts.complexes.toLocaleString('ko-KR')}곳`
     + ` (보고서 ${index.counts.withReport.toLocaleString('ko-KR')} · 단지페이지 ${index.counts.withPage.toLocaleString('ko-KR')}`
-    + ` · 보고서만 있는 곳 ${onlyReport.toLocaleString('ko-KR')})`
+    + ` · 보고서만 있는 곳 ${onlyReport.toLocaleString('ko-KR')} · 시세 ${index.counts.priced.toLocaleString('ko-KR')})`
     + ` · ${Math.round(fs.statSync(path.join(PUB, 'search-index.json')).size / 1024)}KB`);
 
   // sitemap — 만든 페이지를 전부 넣습니다(검색엔진에 이 주소들이 있다고 알리는 유일한 길)

@@ -345,6 +345,36 @@ async function main() {
       return 1;
     })()`);
 
+    // 검색 결과가 **기본정보에서 끝나지 않아야** 합니다 (2026-12-06)
+    //
+    // 이름·자치구·법정동만 보여 주면 값을 보려고 또 눌러 들어가야 합니다.
+    // 실거래 추정 시세는 국토교통부 파생이라 공개에 제한이 없습니다 — KB 호가는 **쓸 수 없습니다**.
+    // 그래서 함께 잡습니다: ㉮ 값이 보이는가 ㉯ 그 값이 「호가가 아니다」라고 적혀 있는가.
+    const priced = JSON.parse(await ev(send, `(() => {
+      const q = document.getElementById('heroQ');
+      q.focus(); q.value = '은마';
+      q.dispatchEvent(new Event('input', { bubbles: true }));
+      return new Promise(done => setTimeout(() => {
+        const res = document.getElementById('heroRes');
+        const row = res && res.querySelector('.hero-row[data-to]');
+        const t = row ? row.textContent.replace(/\\s+/g, ' ').trim() : '';
+        done(JSON.stringify({
+          amt: row && row.querySelector('.amt') ? row.querySelector('.amt').textContent.trim() : '',
+          area: /\\d+㎡/.test(t), n: /최근 3개월 \\d+건/.test(t),
+          foot: (res && res.querySelector('.hero-foot') ? res.querySelector('.hero-foot').textContent : '').replace(/\\s+/g, ' '),
+        }));
+      }, 1800));
+    })()`));
+    ok('검색 결과에 추정 시세가 보인다', /억|만/.test(priced.amt), `「은마」 → ${priced.amt || '(없음)'}`);
+    ok('무슨 면적의 값인지, 거래가 몇 건인지 함께 적는다', priced.area && priced.n,
+      `면적 ${priced.area ? 'O' : 'X'} · 거래건수 ${priced.n ? 'O' : 'X'}`);
+    // 추정값을 호가로 읽으면 사람이 손해를 봅니다 — 반드시 적혀 있어야 합니다
+    ok('호가가 아니라 실거래 추정이라고 적는다',
+      /실거래/.test(priced.foot) && /호가가 아닙니다/.test(priced.foot),
+      priced.foot.slice(0, 54) || '(없음)');
+    await ev(send, `(() => { const q = document.getElementById('heroQ'); q.value = ''; q.blur();
+      const r = document.getElementById('heroRes'); if (r) r.hidden = true; return 1; })()`);
+
     // ⑤-3 접는 구역 (2026-12-06)
     //
     // 첫 화면이 휴대전화에서 **20.6장(17,354px)** 이었습니다. 긴 읽을거리 6개를 접었습니다.

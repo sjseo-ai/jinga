@@ -198,6 +198,21 @@ dl.meth dd{margin:4px 0 0}
 @media (prefers-reduced-motion:no-preference){
   .btn,.x{transition:background .15s ease}
 }
+
+/* 최근 실거래 — 「매물현황」 자리를 체결가로 채웁니다 (2026-12-06) */
+.deals{margin-top:20px; border-top:1px solid var(--line); padding-top:16px}
+.deals h3{font-size:17px; margin:0 0 3px}
+.deals .why{font-size:13.5px; color:var(--ink-faint); margin:0 0 10px; line-height:1.55}
+.deals table{width:100%; border-collapse:collapse; font-size:14px}
+.deals th, .deals td{padding:7px 8px; border-bottom:1px solid var(--line); text-align:right;
+  font-variant-numeric:tabular-nums; white-space:nowrap}
+.deals th{font-weight:700; color:var(--ink-soft); text-align:right; font-size:13px}
+.deals th:first-child, .deals td:first-child{text-align:left}
+.deals tr.same td{background:var(--teal-soft)}
+.deals .tag{display:inline-block; margin-left:5px; padding:1px 6px; border-radius:999px;
+  background:var(--accent-soft); color:var(--accent); font-size:13px; font-weight:700}
+.deals .foot{font-size:13.5px; color:var(--ink-faint); margin:9px 0 0; line-height:1.55}
+@media (max-width:520px){ .deals table{font-size:13px} .deals th, .deals td{padding:6px 5px} }
 </style>
 </head>
 <body>
@@ -471,6 +486,18 @@ const ymKr = ym => (ym ? `${String(ym).slice(0, 4)}년 ${Number(String(ym).slice
 const GRADE_TEXT = { A: '최근 3개월 거래', B: '최근 6개월 거래', C: '최근 1년 거래', D: '거래가 너무 적음', none: '거래 없음' };
 
 let IDX = null, RULES = null, CANDS = [];
+/* 최근 체결은 **단지를 고른 뒤에** 받습니다 — 첫 그림에 225KB 를 들려 보내지 않습니다.
+   주마다 다시 만들어지므로 no-cache 로 받습니다(쓰기 전에 서버에 물어봅니다). */
+let DEALS = null, dealsWait = null;
+function loadDeals() {
+  if (DEALS) return Promise.resolve(DEALS);
+  if (dealsWait) return dealsWait;
+  dealsWait = fetch('/trade-recent-seoul.json', { cache: 'no-cache' })
+    .then(r => (r.ok ? r.json() : null))
+    .then(j => { DEALS = j; return j; })
+    .catch(() => null);
+  return dealsWait;
+}
 
 // ── 불러오기 ────────────────────────────────────────────────────────────────
 async function boot() {
@@ -660,6 +687,62 @@ function renderMetric(cur) {
   const wrap = el('div', 'metric');
   wrap.append(left, right);
   box.append(wrap);
+
+  // 최근 체결 — 받아온 뒤에 덧붙입니다(없으면 아무것도 적지 않습니다)
+  const slot = el('div', 'deals');
+  box.append(slot);
+  renderDeals(slot, cur);
+}
+
+/** 날짜 20261120 → '11.20' · 금액 만원 → '34억' 꼴 */
+const dealDay = v => { const t = String(v); return `${Number(t.slice(4, 6))}.${t.slice(6, 8)}`; };
+const dealYear = v => String(v).slice(0, 4);
+
+/**
+ * 「매물현황」 자리 — 호가를 주는 공개 자료가 없어 **체결가**로 답합니다.
+ * 고른 면적과 같은 거래는 줄을 강조해, 「내가 보는 평형이 실제로 얼마에 팔렸나」가 바로 보이게 합니다.
+ */
+async function renderDeals(slot, cur) {
+  const d = await loadDeals();
+  if (!d || !d.byComplex) return;
+  const list = d.byComplex[cur.c.id];
+  if (!list || !list.length) return;
+  if (!slot.isConnected) return;              // 그 사이 다른 단지를 골랐으면 버립니다
+
+  slot.append(el('h3', null, '최근 실거래'));
+  slot.append(el('p', 'why', '매물 호가가 아니라 **실제로 체결된 거래**입니다. '
+    .replace(/\*\*/g, '') + '이 단지가 지금 얼마에, 몇 층이, 얼마나 자주 팔리는지 그대로 보여 줍니다.'));
+
+  const t = el('table');
+  const hd = el('tr');
+  ['거래일', '전용', '층', '거래금액'].forEach((h, i) => {
+    const th = el('th', null, h); th.scope = 'col'; hd.append(th);
+  });
+  const th = el('thead'); th.append(hd); t.append(th);
+
+  const tb = el('tbody');
+  let same = 0;
+  for (const [ymd, m2, floor, amt, direct] of list) {
+    const tr = el('tr');
+    // 고른 면적과 같은 평형이면 강조 — ±1.5㎡ 안쪽이면 같은 평형으로 봅니다
+    const isSame = Math.abs(m2 - cur.a.m2) <= 1.5;
+    if (isSame) { tr.className = 'same'; same++; }
+    const c0 = el('td', null, `${dealYear(ymd)}.${dealDay(ymd)}`);
+    if (direct) { const g = el('span', 'tag', '직거래'); c0.append(g); }
+    tr.append(c0);
+    tr.append(el('td', null, `${m2}㎡`));
+    tr.append(el('td', null, floor ? `${floor}층` : '—'));
+    tr.append(el('td', null, `${amtKr(amt)}원`));
+    tb.append(tr);
+  }
+  t.append(tb);
+  const sc = el('div', 'scroll'); sc.append(t); slot.append(sc);
+
+  const bits = [`최근 ${list.length}건`];
+  if (same) bits.push(`그중 ${cur.a.m2}㎡ 가 ${same}건(색칠한 줄)`);
+  bits.push('국토교통부 아파트 매매 실거래가');
+  slot.append(el('p', 'foot', bits.join(' · ') + '. 직거래는 중개 없이 당사자끼리 한 거래라 '
+    + '시세와 떨어진 값이 섞일 수 있습니다.'));
 }
 
 // ── 4. CandidateCards ───────────────────────────────────────────────────────

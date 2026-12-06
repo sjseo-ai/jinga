@@ -35,6 +35,14 @@ export const SCOPE = [
   { name: '단독/다가구 전월세',      id: '15126472', url: `${B}/RTMSDataSvcSHRent/getRTMSDataSvcSHRent`,           use: '아파트 밖으로 넓힐 때' },
   { name: '아파트 분양권전매',       id: '15126471', url: `${B}/RTMSDataSvcSilvTrade/getRTMSDataSvcSilvTrade`,     use: '분양권까지 볼 때' },
   { name: '건축물대장 표제부',       id: '15134735', url: `${B}/BldRgstHubService/getBrTitleInfo`, kind: 'bld',     use: '용적률 복원 — 단지 페이지의 재건축 여력' },
+  // 「매물현황」을 공개 자료로 채울 수 있는 유일한 길입니다(2026-12-06 확인).
+  // 기존 아파트 호가는 KB 뿐이고 이용허락이 없어 공개할 수 없습니다 — 신규 분양은 다릅니다.
+  { name: '청약홈 APT 분양정보',     id: '15098547', kind: 'odcloud',
+    url: 'https://api.odcloud.kr/api/ApplyhomeInfoDetailSvc/v1/getAPTLttotPblancDetail',
+    use: '「매물현황」 — 지금 공급되는 신규 분양(이용허락범위 제한 없음)' },
+  { name: '청약홈 경쟁률',           id: '15098905', kind: 'odcloud',
+    url: 'https://api.odcloud.kr/api/ApplyhomeInfoCmpetRtSvc/v1/getAPTLttotPblancCmpet',
+    use: '분양 수요 — 그 분양이 실제로 얼마나 몰렸는지' },
 ];
 
 function readKey() {
@@ -49,11 +57,20 @@ function readKey() {
 export async function probe(item, key, { gu = '11680', ym = '202611' } = {}) {
   const q = item.kind === 'bld'
     ? `sigunguCd=${gu}&bjdongCd=10300&numOfRows=1&pageNo=1`
-    : `LAWD_CD=${gu}&DEAL_YMD=${ym}&pageNo=1&numOfRows=1`;
+    : item.kind === 'odcloud'
+      ? 'page=1&perPage=1'                 // odcloud 는 묻는 말이 다릅니다
+      : `LAWD_CD=${gu}&DEAL_YMD=${ym}&pageNo=1&numOfRows=1`;
   try {
     const r = await fetch(`${item.url}?serviceKey=${key}&${q}`, { signal: AbortSignal.timeout(20000) });
     const t = await r.text();
     const grab = re => ((t.match(re) || [])[1] || '').trim();
+    if (item.kind === 'odcloud') {
+      // odcloud 는 JSON 으로 답하고, 인증키가 없으면 401 에 code -4 를 줍니다
+      let j = null; try { j = JSON.parse(t); } catch { /* 본문이 JSON 이 아님 */ }
+      return { ok: r.ok && j && Array.isArray(j.data), http: r.status,
+        why: (j && (j.msg || j.message)) || t.slice(0, 60),
+        total: j && j.totalCount != null ? String(j.totalCount) : '' };
+    }
     const code = grab(/<resultCode>([^<]*)</);
     const why = grab(/<resultMsg>([^<]*)</) || grab(/<returnAuthMsg>([^<]*)</) || grab(/<errMsg>([^<]*)</);
     return { ok: r.ok && /^0+$/.test(code), http: r.status, why, total: grab(/<totalCount>([^<]*)</) };
@@ -67,7 +84,9 @@ async function main() {
   for (const item of SCOPE) {
     const r = await probe(item, key);
     const mark = r.ok ? '✔ 열림' : '✘ 막힘';
-    const tail = r.ok ? (r.total ? `강남구 2026-11 ${Number(r.total).toLocaleString('ko-KR')}건` : '')
+    const tail = r.ok
+      ? (r.total ? (item.kind === 'odcloud' ? `전국 ${Number(r.total).toLocaleString('ko-KR')}건`
+          : `강남구 2026-11 ${Number(r.total).toLocaleString('ko-KR')}건`) : '')
       : `HTTP ${r.http} ${r.why}`;
     console.log(`  ${mark}  ${item.name.padEnd(18)} ${tail}`);
     if (!r.ok) shut.push(item);

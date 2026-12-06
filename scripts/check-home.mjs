@@ -11,7 +11,7 @@
 // 뼈대(서버·Chrome 붙이기)는 `scripts/_browser.mjs` 를 씁니다 — check-decision.mjs 와 같은 것.
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { serve, connect, ev, until, tally, wait, CHROME } from './_browser.mjs';
+import { serve, connect, ev, until, tally, wait, CHROME, A11Y_JS } from './_browser.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const PUB = path.join(ROOT, 'site', 'public');
@@ -252,34 +252,11 @@ async function main() {
     // 본문 배경은 늘 밝아서, OS 를 어둡게 쓰면 흰 글자가 흰 바탕에 놓였습니다(명암비 **1.02**).
     // 거기에 보조 회색이 너무 흐려(바닥글 링크 1.76) AA 미달이 **78곳**이었습니다.
     // 눈으로는 「좀 흐리네」로 넘어가는 종류라, 자로 재서 막습니다.
-    const a11y = await ev(send, `(() => {
-      const lum = c => { const [r,g,b] = c.map(v => { v/=255; return v<=0.03928 ? v/12.92 : Math.pow((v+0.055)/1.055, 2.4); }); return 0.2126*r+0.7152*g+0.0722*b; };
-      const parse = s => (s.match(/[\\d.]+/g) || []).slice(0,3).map(Number);
-      const bgOf = e => { let n = e; while (n && n !== document.documentElement) { const c = getComputedStyle(n).backgroundColor; const p = parse(c); if (p.length === 3 && !/rgba\\(0, 0, 0, 0\\)/.test(c)) return p; n = n.parentElement; } const b = parse(getComputedStyle(document.body).backgroundColor); return b.length === 3 ? b : [255,255,255]; };
-      const bad = [];
-      let small = 0, all = 0, tiniest = 99;
-      document.querySelectorAll('body *').forEach(e => {
-        const own = [...e.childNodes].filter(n => n.nodeType === 3 && n.textContent.trim()).map(n => n.textContent.trim()).join('');
-        if (!own) return;
-        const cs = getComputedStyle(e);
-        if (cs.display === 'none' || cs.visibility === 'hidden') return;
-        const r = e.getBoundingClientRect();
-        if (r.height <= 2 || !r.width) return;              // 스크린리더 전용(h=1) 은 봅 대상이 아닙니다
-        const px = parseFloat(cs.fontSize);
-        all += own.length; if (px < 14) small += own.length;
-        if (px < tiniest) tiniest = px;
-        if (own.length < 4) return;
-        const fg = parse(cs.color); if (fg.length < 3) return;
-        const L1 = lum(fg), L2 = lum(bgOf(e));
-        const ratio = (Math.max(L1,L2)+0.05)/(Math.min(L1,L2)+0.05);
-        const big = px >= 18.66 || (px >= 14 && Number(cs.fontWeight) >= 700);
-        if (ratio < (big ? 3 : 4.5)) bad.push(Math.round(ratio*100)/100 + ' ' + Math.round(px) + 'px "' + own.slice(0,24) + '"');
-      });
-      return JSON.stringify({ bad: bad.slice(0, 5), n: bad.length,
-        smallPct: all ? Math.round(small/all*1000)/10 : 0, tiniest: Math.round(tiniest*10)/10 });
-    })()`);
-    const A = JSON.parse(a11y);
+    const A = JSON.parse(await ev(send, A11Y_JS));
+
     ok('모든 글자가 WCAG AA 명암비를 넘는다', A.n === 0, A.n ? `${A.n}곳 미달 — ${A.bad.join(' | ')}` : '미달 0곳');
+    // 배경이 사진·아이콘이면 색을 알 수 없습니다 — 「못 쟀다」를 「통과」로 바꿔치지 않습니다
+    ok('배경이 사진이라 못 잰 글자가 없다', A.unknown === 0, A.unknown ? `${A.unknown}곳은 재지 못했습니다` : '전부 쟀습니다');
     ok('깨알 글씨가 없다 (12px 이상)', A.tiniest >= 12, `가장 작은 글씨 ${A.tiniest}px`);
     // 본문 대부분이 14px 미만이면 「전체적으로 읽기 힘든」 화면이 됩니다.
     // 2026-12-02 에 **74% → 25.7%** 로 내렸습니다(선언 271개를 +2px). 되돌아가지 않게 문턱을 조입니다.
@@ -301,6 +278,117 @@ async function main() {
     const O = JSON.parse(over);
     ok('휴대전화 폭(390px)에서 가로로 밀리지 않는다', O.spill === 0,
       O.spill ? `${O.spill}px 넘침 — ${O.who.join(' | ')}` : '넘침 0px');
+
+    // ※ 이 블록은 **아무것도 누르기 전**에 와야 합니다 — 아래 접기 점검이 #calc-sec 를
+    //    눌러 화면을 옮기므로, 뒤에 두면 처음 상태가 아니라 calc 를 재게 됩니다.
+    // ⑤-4 하위 뷰 — 메인을 네이버 검색페이지처럼 (2026-12-06)
+    //
+    // 접기는 길이를 줄이지 **구조를 만들지 않습니다.** 6.7장으로 줄여도 여전히
+    // 한 화면에 모든 주제가 쌓여 있었습니다. 그래서 첫 화면은 검색과 입구만 두고
+    // 주제마다 들어가서 봅니다.
+    //
+    // 여기에도 조용히 깨지는 함정이 둘 있어 둘 다 잡아 둡니다:
+    //  ㉮ 뷰를 display:none 으로 끄면 Chart.js 가 너비 0으로 그래프를 만듭니다
+    //     (이 화면은 이미 그 함정에 걸려 showMarketMap() 으로 다시 그리고 있습니다).
+    //     그래서 높이만 0으로 자릅니다 — **꺼진 뷰의 그래프도 너비를 가져야** 합니다.
+    //  ㉯ 이미 보낸 메일에 #mail-sec 링크가 들어 있습니다. 옛 앵커가 죽으면
+    //     구독자가 조건을 못 바꿉니다. 그래서 id 로 들어오면 그 요소가 **들어 있는 뷰**를 찾습니다.
+    const pane = JSON.parse(await ev(send, `(() => {
+      const list = [...document.querySelectorAll('[data-pane]')];
+      const on = [...new Set(list.filter(e => e.classList.contains('on')).map(e => e.dataset.pane))];
+      const leaky = list.filter(e => !e.classList.contains('on')
+        && (e.getBoundingClientRect().height > 8 || !e.hasAttribute('inert'))).map(e => e.dataset.pane);
+      const qn = document.querySelector('nav.quicknav');
+      const box = document.querySelector('#fold-idx .chart-box');
+      return JSON.stringify({
+        names: [...new Set(list.map(e => e.dataset.pane))].length,
+        on, leaky: [...new Set(leaky)],
+        tiles: document.querySelectorAll('[data-pane="home"] .tile').length,
+        market: document.querySelectorAll('[data-pane="market"]').length,
+        navHidden: qn ? qn.classList.contains('hide') : null,
+        chartW: box ? Math.round(box.clientWidth) : -1,
+      });
+    })()`));
+    ok('처음 열면 첫 화면 하나만 켜진다', pane.on.join(',') === 'home',
+      `켜진 뷰 ${pane.on.join(',') || '(없음)'} · 뷰 ${pane.names}개`);
+    ok('꺼진 뷰는 자리도 차지하지 않고 키보드에서도 빠진다', pane.leaky.length === 0,
+      pane.leaky.length ? `새는 뷰 ${pane.leaky.join(',')}` : '전부 잠겨 있습니다');
+    ok('첫 화면에 들어가는 입구가 놓여 있다', pane.tiles === 9, `입구 ${pane.tiles}개`);
+    ok('첫 화면에서는 퀵내비가 겹치지 않는다', pane.navHidden === true, '입구 타일과 중복');
+    // 한 뷰가 여러 요소에 흩어져 있어도 함께 움직여야 합니다(시장 지표는 네 곳)
+    ok('흩어진 뷰가 한 이름으로 묶여 있다', pane.market === 4, `시장 지표 ${pane.market}곳`);
+    // display:none 으로 끄지 않은 이유 — 이 값이 0이면 그래프가 깨진 채 열립니다
+    ok('꺼진 뷰에서도 그래프 칸이 제 너비를 갖는다', pane.chartW > 200, `꺼진 그래프 칸 ${pane.chartW}px`);
+
+    // 입구를 눌러 들어가고, 옛 앵커로도 그 뷰에 닿는가
+    const moved = await ev(send, `(() => {
+      const t = document.querySelector('.tile[data-go="map"]');
+      if (!t) return 'NOTILE';
+      t.click();
+      const onNow = [...document.querySelectorAll('[data-pane].on')].map(e => e.dataset.pane);
+      const hash = location.hash;
+      const got = window.jingaReveal && window.jingaReveal('mail-sec');
+      const after = [...document.querySelectorAll('[data-pane].on')].map(e => e.dataset.pane);
+      return [...new Set(onNow)].join(',') + ' | ' + hash + ' | ' + (got ? [...new Set(after)].join(',') : 'NONE');
+    })()`);
+    const [afterTile, afterHash, afterAnchor] = String(moved).split(' | ');
+    ok('입구를 누르면 그 뷰로 들어간다', afterTile === 'map' && afterHash === '#/map',
+      `${afterTile} · 주소 ${afterHash}`);
+    ok('이미 보낸 메일의 옛 링크(#mail-sec)가 살아 있다', afterAnchor === 'mail',
+      `#mail-sec → ${afterAnchor}`);
+
+    // 쟀으면 되돌려 놓습니다 — 아래 접기 점검도 **처음 상태**를 재기 때문입니다.
+    // (jingaReveal 은 하위 뷰를 옮기면서 그 안의 접기까지 펴 줍니다)
+    await ev(send, `(() => {
+      if (window.jingaGoPane) window.jingaGoPane('home', { scroll: false });
+      document.querySelectorAll('.fold.open').forEach(f => f.querySelector('.fold-bar').click());
+      return 1;
+    })()`);
+
+    // ⑤-3 접는 구역 (2026-12-06)
+    //
+    // 첫 화면이 휴대전화에서 **20.6장(17,354px)** 이었습니다. 긴 읽을거리 6개를 접었습니다.
+    //
+    // 접기에는 **조용히 깨지는 함정**이 둘 있어 둘 다 잡아 둡니다:
+    //  ㉮ display:none 으로 접으면 Chart.js 가 너비 0으로 그래프를 만들어 **열어도 깨져 있습니다.**
+    //     그래서 높이만 0으로 자릅니다 — 접힌 채로도 그래프 칸이 제 너비를 가져야 합니다.
+    //  ㉯ 접힌 구역 안을 가리키는 링크(퀵내비 #calc-sec, 메일 링크 #mail-sec)를 눌렀을 때
+    //     펴지지 않으면 「눌렀는데 아무 일도 없는」 화면이 됩니다.
+    const fold = JSON.parse(await ev(send, `(() => {
+      const fs2 = [...document.querySelectorAll('.fold')];
+      const box = document.querySelector('#fold-idx .chart-box');
+      return JSON.stringify({
+        n: fs2.length,
+        open: fs2.filter(f => f.classList.contains('open')).length,
+        inert: fs2.filter(f => f.querySelector('.fold-body[inert]')).length,
+        labelled: fs2.filter(f => (f.querySelector('.fold-t') || {}).textContent).length,
+        aria: fs2.filter(f => f.querySelector('.fold-bar[aria-expanded="false"]')).length,
+        chartW: box ? Math.round(box.clientWidth) : -1,
+        height: document.documentElement.scrollHeight,
+      });
+    })()`));
+    ok('긴 읽을거리를 접어 두었다', fold.n >= 4 && fold.open === 0, `접는 구역 ${fold.n}개 · 펴진 것 ${fold.open}개`);
+    ok('접은 구역마다 무엇이 들었는지 적어 두었다', fold.labelled === fold.n, `제목 ${fold.labelled}/${fold.n}`);
+    ok('접힌 동안 키보드·스크린리더에서 빠진다', fold.inert === fold.n && fold.aria === fold.n,
+      `inert ${fold.inert}/${fold.n} · aria-expanded=false ${fold.aria}/${fold.n}`);
+    // 이것이 display:none 으로 접지 않은 이유입니다 — 너비가 0이면 그래프가 깨진 채 열립니다
+    ok('접힌 채로도 그래프 칸이 제 너비를 갖는다', fold.chartW > 200, `접힌 그래프 칸 ${fold.chartW}px`);
+    // 하위 뷰가 생긴 뒤로는 첫 화면에 **검색과 입구만** 남습니다.
+    // 라이브는 워커가 채우는 구역이 더 들어오지만, 첫 화면에는 그 구역이 켜지지 않으므로 차이가 작습니다.
+    const tall = LIVE ? 4500 : 3500;
+    ok('첫 화면이 짧아졌다', fold.height < tall, `${fold.height}px (개편 전 17,354px · 문턱 ${tall}px)`);
+
+    // 접힌 구역을 가리키는 링크를 누르면 펴지는가.
+    // 하위 뷰 안에서도 그래야 합니다 — 「시장 지표」로 들어가 그 안의 접기를 가리켜 봅니다.
+    const revealed = await ev(send, `(() => {
+      const el = window.jingaReveal && window.jingaReveal('flow-sec');
+      if (!el) return 'NOEL';
+      const pane = el.closest('[data-pane]');
+      const fold = el.closest('.fold');
+      return (pane && pane.classList.contains('on') ? '뷰켜짐' : '뷰꺼짐')
+        + '/' + (fold ? (fold.classList.contains('open') ? '접기펴짐' : '접기닫힘') : '접기없음');
+    })()`);
+    ok('하위 뷰 안의 접힌 구역까지 한 번에 펴진다', revealed === '뷰켜짐/접기펴짐', `#flow-sec → ${revealed}`);
 
     // ⑥ 숫자 사고 · 콘솔
     const bad = /NaN|undefined원|Infinity/.test(panelAll);

@@ -494,11 +494,13 @@ API 는 종전 전세의 월세를 **빈 값**으로 보냅니다 — `0` 으로
 ## 브라우저 점검
 
 ```
-npm run check:home       첫 화면 13건   (scripts/check-home.mjs)
-npm run check:decision   /decision 29건 (scripts/check-decision.mjs)
+npm run check:home       첫 화면 50건   (scripts/check-home.mjs · --live 로 라이브도)
+npm run check:decision   /decision 41건 (scripts/check-decision.mjs · --live 로 라이브도)
 ```
 
 둘은 `scripts/_browser.mjs` 라는 같은 뼈대(임시 서버 + headless Chrome)를 씁니다.
+**읽을 수 있는지 재는 자(`A11Y_JS`)도 거기에 있습니다** — 한쪽에만 있던 자가 반투명·그라데이션
+배경을 못 봐서 멀쩡한 /decision 을 미달 8곳으로 잘못 신고한 일이 있었습니다(2026-12-06).
 Chrome 이 필요해 `npm test` 에는 넣지 않습니다 — CI 에서 깨지면 안 되니까.
 
 > **첫 화면 점검은 2026-11-26 에 처음 생겼습니다.** 주 화면인데 브라우저 점검이 없었고,

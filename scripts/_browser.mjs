@@ -79,7 +79,13 @@ export async function connect({ headless = true, port = 9333, profile = 'jinga-c
 /** 페이지에서 식을 실행해 값을 가져옵니다. 스크립트가 터지면 조용히 null 을 주지 않고 던집니다. */
 export const ev = async (send, expr) => {
   const r = await send('Runtime.evaluate', { expression: expr, awaitPromise: true, returnByValue: true });
-  if (r.result && r.result.exceptionDetails) throw new Error(`스크립트 오류: ${r.result.exceptionDetails.text}`);
+  const err = r.result && r.result.exceptionDetails;
+  if (err) {
+    // `.text` 는 늘 "Uncaught" 입니다 — 실제 메시지는 exception.description 에 있습니다
+    const why = (err.exception && (err.exception.description || err.exception.value)) || err.text || '알 수 없음';
+    const at = err.lineNumber != null ? ` (식 ${err.lineNumber + 1}번째 줄)` : '';
+    throw new Error(`스크립트 오류${at}: ${String(why).slice(0, 180)}`);
+  }
   return r.result && r.result.result ? r.result.result.value : null;
 };
 
@@ -110,3 +116,108 @@ export function tally() {
   };
   return { ok, checks, done };
 }
+
+/**
+ * 읽을 수 있는지 재는 공통 자 — 명암비·글자 크기·가장 작은 글씨를 한 번에.
+ *
+ * 왜 공통으로 두나 — 첫 화면과 /decision 이 **같은 자**를 써야 합니다.
+ * 한쪽에만 있던 자가 틀려서, 멀쩡한 화면을 미달 8곳으로 잘못 신고했습니다(2026-12-06).
+ *
+ * 배경을 구할 때 두 가지를 놓치면 자가 거짓말을 합니다:
+ *  ① `rgba(255,255,255,.1)` 처럼 **반투명한 배경** — 알파를 무시하면 흰 배경으로 읽습니다.
+ *  ② `linear-gradient(...)` 로 깐 배경 — `backgroundColor` 가 투명이라 **아예 지나칩니다.**
+ *    `/decision` 의 `.hero` 가 네이비 그라데이션인데, 그걸 지나쳐 본문 배경(#F1F3F5)을 읽고
+ *    네이비 위의 흰 글자를 「흰 바탕의 흰 글자」로 신고했습니다 — 화면은 멀쩡했습니다.
+ *
+ * 그래서 위에서 아래로 **겹쳐 계산**하고, 그라데이션은 색 멈춤마다 후보를 만들어
+ * **가장 불리한 쪽**으로 판정합니다. 배경이 사진·아이콘(url(...))이면 색을 알 수 없으므로
+ * 조용히 통과시키지 않고 `unknown` 으로 세어 돌려줍니다.
+ */
+export const A11Y_JS = String.raw`(function(){
+  var lum = function(c){ var f = c.map(function(v){ v /= 255; return v <= 0.03928 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4); });
+    return 0.2126 * f[0] + 0.7152 * f[1] + 0.0722 * f[2]; };
+  var rgba = function(s){ var m = String(s || '').match(/-?[\d.]+/g);
+    if (!m || m.length < 3) return null;
+    return [Number(m[0]), Number(m[1]), Number(m[2]), m.length > 3 ? Number(m[3]) : 1]; };
+  var hex = function(h){ h = h.slice(1);
+    if (h.length === 3 || h.length === 4) h = h.split('').map(function(x){ return x + x; }).join('');
+    if (h.length !== 6 && h.length !== 8) return null;
+    var n = [0, 2, 4].map(function(i){ return parseInt(h.substr(i, 2), 16); });
+    n.push(h.length === 8 ? parseInt(h.substr(6, 2), 16) / 255 : 1);
+    return n; };
+  // 그라데이션 안의 색 멈춤들
+  var stops = function(img){
+    var out = [], re = /rgba?\([^)]*\)|#[0-9a-fA-F]{3,8}\b/g, m;
+    while ((m = re.exec(img))) { var c = m[0][0] === '#' ? hex(m[0]) : rgba(m[0]); if (c && c[3] > 0) out.push(c); }
+    return out; };
+  var over = function(fg, bg){ return fg[3] >= 1 ? fg.slice(0, 3)
+    : [0, 1, 2].map(function(i){ return fg[i] * fg[3] + bg[i] * (1 - fg[3]); }); };
+
+  // 배경 후보들 — 그라데이션이 끼면 멈춤마다 갈라집니다
+  var bgCands = function(e){
+    var layers = [], n = e, photo = false;
+    for (; n && n !== document.documentElement; n = n.parentElement) {
+      var cs = getComputedStyle(n);
+      var img = cs.backgroundImage;
+      if (img && img !== 'none') {
+        var st = stops(img);
+        if (st.length) layers.push({ grad: st });
+        else if (/url\(/.test(img)) photo = true;        // 사진·아이콘은 색을 알 수 없습니다
+      }
+      var c = rgba(cs.backgroundColor);
+      if (c && c[3] > 0) layers.push({ solid: c });
+    }
+    var root = rgba(getComputedStyle(document.documentElement).backgroundColor);
+    layers.push({ solid: root && root[3] > 0 ? root : [255, 255, 255, 1] });
+    layers.reverse();                                     // 아래에서 위로 겹칩니다
+    var cands = [[255, 255, 255]];
+    for (var i = 0; i < layers.length; i++) {
+      var L = layers[i];
+      if (L.solid) {
+        cands = L.solid[3] >= 1 ? [L.solid.slice(0, 3)]
+          : cands.map(function(b){ return over(L.solid, b); });
+      } else {
+        var next = [];
+        for (var a = 0; a < cands.length; a++)
+          for (var b2 = 0; b2 < L.grad.length && b2 < 6; b2++) next.push(over(L.grad[b2], cands[a]));
+        cands = next.slice(0, 12);
+      }
+    }
+    return { cands: cands, photo: photo }; };
+
+  var bad = [], unknown = 0, small = 0, all = 0, tiniest = 99;
+  var nodes = document.querySelectorAll('body *');
+  for (var i = 0; i < nodes.length; i++) {
+    var e = nodes[i], own = '';
+    for (var k = 0; k < e.childNodes.length; k++) {
+      var t = e.childNodes[k];
+      if (t.nodeType === 3 && t.textContent.trim()) own += t.textContent.trim();
+    }
+    if (!own) continue;
+    var cs2 = getComputedStyle(e);
+    if (cs2.display === 'none' || cs2.visibility === 'hidden' || Number(cs2.opacity) === 0) continue;
+    var r = e.getBoundingClientRect();
+    if (r.height <= 2 || !r.width) continue;               // 스크린리더 전용(h=1) 은 볼 대상이 아닙니다
+    var px = parseFloat(cs2.fontSize);
+    all += own.length; if (px < 14) small += own.length;
+    if (px < tiniest) tiniest = px;
+    if (own.length < 4) continue;
+    var fgc = rgba(cs2.color); if (!fgc) continue;
+    var got = bgCands(e);
+    var worst = 99, wbg = null;
+    for (var j = 0; j < got.cands.length; j++) {
+      var bg = got.cands[j], fg = over(fgc, bg);
+      var L1 = lum(fg), L2 = lum(bg);
+      var ratio = (Math.max(L1, L2) + 0.05) / (Math.min(L1, L2) + 0.05);
+      if (ratio < worst) { worst = ratio; wbg = bg; }
+    }
+    var big = px >= 18.66 || (px >= 14 && Number(cs2.fontWeight) >= 700);
+    if (worst >= (big ? 3 : 4.5)) continue;
+    if (got.photo) { unknown++; continue; }                // 사진 배경은 재지 못했습니다 — 따로 셉니다
+    var h2 = function(c){ return '#' + c.map(function(v){ return Math.round(v).toString(16).padStart(2, '0'); }).join(''); };
+    bad.push(Math.round(worst * 100) / 100 + ' ' + Math.round(px) + 'px ' + h2(fgc.slice(0, 3)) + ' on ' + h2(wbg) +
+      ' "' + own.slice(0, 24) + '"');
+  }
+  return JSON.stringify({ bad: bad.slice(0, 6), n: bad.length, unknown: unknown,
+    smallPct: all ? Math.round(small / all * 1000) / 10 : 0, tiniest: Math.round(tiniest * 10) / 10 });
+})()`;

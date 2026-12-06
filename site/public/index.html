@@ -673,7 +673,7 @@
   .gu-dir-all a{color:#566C8C; text-decoration:none; font-weight:700}
   .gu-dir-all a:hover{text-decoration:underline}
 
-  .legal-links{margin-top:10px; padding-top:9px; border-top:1px solid rgba(255,255,255,.14); font-size:13.5px}
+  .legal-links{margin:14px 0 22px; padding-top:12px; border-top:1px solid var(--line); font-size:13.5px}
   .legal-links a{color:#646C75; text-decoration:none}
   .legal-links a:hover{color:#fff; text-decoration:underline}
 
@@ -1678,6 +1678,67 @@
     .jg-wrap{ padding: 0 20px; }
   }
 
+/* ── 접는 구역 (2026-12-06) ───────────────────────────────────────────────
+   첫 화면이 휴대전화에서 20.6장이었습니다. 긴 읽을거리를 「눌러서 보기」로 미룹니다.
+   **왜 <details>/display:none 이 아닌가** — Chart.js 는 만들어질 때 칸의 너비를 읽습니다.
+   감춰진 칸에서 만들어진 그래프는 너비 0으로 그려져 열어도 깨져 있습니다.
+   그래서 높이만 0으로 자르고(너비는 그대로) 접힌 동안 inert 로 키보드에서 뺍니다. */
+.fold{border:1px solid var(--line); border-radius:14px; background:var(--surface,#fff);
+  margin-top:18px; overflow:hidden}
+.fold-bar{display:flex; width:100%; align-items:center; gap:12px; padding:15px 18px; min-height:56px;
+  background:none; border:0; text-align:left; cursor:pointer; font:inherit; color:inherit}
+.fold-bar:hover{background:#F7F9FB}
+.fold-bar:focus-visible{outline:2px solid var(--blue,#35798A); outline-offset:-3px}
+.fold-txt{flex:1; min-width:0}
+.fold-t{display:block; font-size:17px; font-weight:700; letter-spacing:-.01em}
+.fold-s{display:block; font-size:14px; color:#626D79; margin-top:3px; line-height:1.45}
+.fold-mark{flex:none; width:28px; height:28px; border-radius:50%; background:#EDF1F5; color:#3C4654;
+  display:grid; place-items:center; font-size:13px; transition:transform .18s ease}
+.fold.open .fold-mark{transform:rotate(180deg)}
+.fold-body{padding:0 16px 18px}
+.fold:not(.open) .fold-body{max-height:0; padding-top:0; padding-bottom:0; overflow:hidden}
+.fold-body > section{margin-top:0}
+@media (max-width:560px){ .fold-body{padding:0 12px 14px} .fold-t{font-size:16px} }
+@media (prefers-reduced-motion:reduce){ .fold-mark{transition:none} }
+/* 인쇄하거나 찾을 때는 접힌 것이 없어야 합니다 */
+@media print{ .fold:not(.open) .fold-body{max-height:none; overflow:visible} .fold-bar{display:none} }
+/* ── 하위 뷰(pane) (2026-12-06) ───────────────────────────────────────────
+   「메인을 네이버 검색페이지처럼 단순화」 — 첫 화면은 검색과 입구만 두고, 주제는 들어가서 봅니다.
+   접기와 **같은 이유로 display:none 을 쓰지 않습니다** — Chart.js 는 만들어질 때 칸의
+   너비를 읽고, 감춰진 칸에서 만들어진 그래프는 너비 0으로 그려져 열어도 깨져 있습니다.
+   (이 화면은 이미 그 함정에 한 번 걸려 showMarketMap() 으로 다시 그리고 있습니다.)
+   그래서 높이만 0으로 자르고 inert 로 키보드·스크린리더에서 뺍니다. */
+#view-realestate > main.wrap{padding:0}
+[data-pane].on{margin-top:26px; margin-bottom:34px}
+[data-pane]:not(.on){max-height:0; margin:0; padding-top:0; padding-bottom:0;
+  border-width:0; overflow:hidden}
+
+/* 첫 화면 입구 */
+.tiles{display:grid; gap:12px; grid-template-columns:repeat(auto-fit, minmax(230px, 1fr))}
+.tile{display:block; text-align:left; text-decoration:none; cursor:pointer;
+  background:var(--surface); border:1px solid var(--line); border-radius:14px;
+  padding:18px 18px 16px; font:inherit; color:inherit; transition:border-color .15s, transform .15s}
+.tile:hover{border-color:var(--blue); transform:translateY(-1px)}
+.tile:focus-visible{outline:2px solid var(--blue); outline-offset:2px}
+.tile-t{display:block; font-size:18px; font-weight:700; letter-spacing:-.01em}
+.tile-s{display:block; font-size:14px; color:#626D79; margin-top:5px; line-height:1.5}
+.tiles-note{margin:18px 0 0; font-size:14px; color:#626D79}
+/* 휴대전화에서는 9개가 한 줄씩 쌓여 810px 이었습니다 — 목록 모양으로 낮춥니다 */
+@media (max-width:560px){
+  .tiles{grid-template-columns:1fr; gap:8px}
+  .tile{padding:11px 14px}
+  .tile-t{font-size:16px}
+  .tile-s{font-size:13.5px; margin-top:2px;
+    overflow:hidden; text-overflow:ellipsis; white-space:nowrap}
+}
+
+/* 하위 뷰에 들어가도 검색창은 **사라지지 않습니다** — 작아질 뿐. 네이버처럼 늘 위에 둡니다 */
+.hero.compact .hero-t, .hero.compact .hero-ex{display:none}
+.hero.compact{padding-top:16px; padding-bottom:16px}
+.quicknav.hide{display:none}
+.quicknav a.on{background:var(--blue); color:#fff}
+.quicknav a.on:hover{background:var(--blue); color:#fff}
+.quicknav a.qn-home{font-weight:700}
 </style>
 </head>
 <body>
@@ -1735,22 +1796,60 @@
 <!-- ══════════ 퀵내비 ══════════ -->
 <nav class="quicknav" aria-label="부동산 탭 바로가기">
   <div class="wrap quicknav-inner">
-    <a href="#apt-search">단지 검색</a>
-    <a href="#reco-sec">매물 추천</a>
-    <a href="#community-hub">커뮤니티</a>
-    <a href="#calc-sec">비용 계산</a>
-    <a href="#pulse-sec">시장 흐름</a>
-    <a href="#region-map">지역 지도</a>
-    <a href="#mail-sec">보고서 구독</a>
+    <a href="#/home" data-go="home" class="qn-home">← 처음</a>
+    <a href="#apt-search" data-go="apt">단지 검색</a>
+    <a href="#reco-sec" data-go="reco">매물 추천</a>
+    <a href="#community-hub" data-go="hub">커뮤니티</a>
+    <a href="#calc-sec" data-go="calc">비용 계산</a>
+    <a href="#pulse-sec" data-go="market">시장 지표</a>
+    <a href="#region-map" data-go="map">지역 지도</a>
+    <a href="#mail-sec" data-go="mail">보고서 구독</a>
     <a href="/apt/">단지 정보</a>
   </div>
 </nav>
+
+<!-- ══════════ 첫 화면 입구 (2026-12-06) ══════════
+     네이버 초기 화면처럼 — 위에 검색 하나, 아래에 들어가는 입구만 둡니다.
+     「각 목록을 쉽게 접근」이 이 블록의 전부이므로 설명은 한 줄씩만 답니다. -->
+<div class="wrap" data-pane="home">
+  <nav class="tiles" aria-label="무엇을 보실지 고르세요">
+      <button type="button" class="tile" data-go="apt">
+        <span class="tile-t">단지 검색</span><span class="tile-s">이름으로 찾아 점수·추정 시세 보기</span>
+      </button>
+      <button type="button" class="tile" data-go="reco">
+        <span class="tile-t">매물 추천</span><span class="tile-s">예산·면적·규모를 넣으면 골라 줍니다</span>
+      </button>
+      <button type="button" class="tile" data-go="map">
+        <span class="tile-t">지역 지도</span><span class="tile-s">자치구 25곳 · 법정동 평당가와 전세가율</span>
+      </button>
+      <button type="button" class="tile" data-go="market">
+        <span class="tile-t">시장 지표</span><span class="tile-s">주간지수 · 대출금리 · KB 주택가격동향</span>
+      </button>
+      <button type="button" class="tile" data-go="calc">
+        <span class="tile-t">비용 계산</span><span class="tile-s">취득세·중개보수까지 더한 총 매입자금</span>
+      </button>
+      <button type="button" class="tile" data-go="hub">
+        <span class="tile-t">커뮤니티</span><span class="tile-s">이웃 평가 · 임장 후기</span>
+      </button>
+      <button type="button" class="tile" data-go="mail">
+        <span class="tile-t">보고서 구독</span><span class="tile-s">고른 조건으로 매주 월요일 아침 메일</span>
+      </button>
+      <a class="tile" href="/decision/">
+        <span class="tile-t">사업성 판단</span><span class="tile-s">이 집을 사면 돈이 어떻게 되는가</span>
+      </a>
+      <a class="tile" href="/apt/">
+        <span class="tile-t">단지 정보</span><span class="tile-s">자치구별 전체 목록 — 주차·세대수·면적</span>
+      </a>
+  </nav>
+  <p class="tiles-note">숫자는 모두 <b>국토교통부 실거래가</b>와 공개 자료에서 자동으로 받아옵니다 ·
+    <a href="#" data-go="market">무엇을 어디서 받아오는지</a></p>
+</div>
 
 <main class="wrap">
 
   <!-- ══ 핵심: 매물 검색 → 비교·추천 → 비용 계산 ══ -->
   <!-- ── KB시세 기반 단지 검색 ── -->
-  <section class="search-sec" id="apt-search">
+  <section class="search-sec" id="apt-search" data-pane="apt">
     <div class="eyebrow">단지 검색</div>
     <div class="sec-title">KB시세로 예산에 맞는 단지 찾기</div>
     <div class="sec-note"><b>매매·전세·재건축·리모델링</b> 네 가지로 나눠 볼 수 있고, 지역은 <b>서울 25개 자치구와 경기 주요 8곳</b>(남양주·구리·하남·성남·용인·수원·안양·동탄)에서 고릅니다. <b>아파트만</b>(오피스텔·주상복합 제외) 대상으로, KB부동산의 주택형(전용면적)별 시세와 <b>KB에 올라온 매물의 호가 평균</b>으로 예산에 맞는 단지를 찾아 <b>진가 점수 상위 5곳</b>을 추천합니다. <b>조회 결과를 파일로 내려받는 기능은 내렸습니다</b> — KB 자료를 대량으로 떠서 다시 배포하지 않기 위해서입니다. 호가 평균은 KB에 등록된 매물만 집계하므로 네이버 등 다른 곳의 매물과 차이가 있을 수 있습니다. 추천 단지 카드에서 <b>이웃 평가·임장 후기·임장 동행</b>으로 바로 들어갈 수 있습니다. KB시세는 매주 갱신되며, 조회 결과는 이 브라우저에 24시간 보관됩니다. KB부동산이 공개하는 시세를 참고 목적으로 조회해 보여 주며, <b>공식 제휴가 아니어서</b> KB 사정에 따라 예고 없이 막힐 수 있습니다. 자세한 내용은 <a href="/legal.html#data" target="_blank" rel="noopener">데이터 출처와 한계</a>를 보세요.</div>
@@ -1890,84 +1989,84 @@
   </section>
 
   <!-- ── 진가 매물 추천: 기준 집과 비슷한 가격대에서 비슷하거나 더 나은 TOP 5 (jinga-reco.mjs) ── -->
-  <section class="search-sec" id="reco-sec" aria-labelledby="recoTitle">
-    <div class="eyebrow">진가 매물 추천</div>
-    <div class="sec-title" id="recoTitle">이 집과 같은 돈이면 어디가 더 나을까? — 비슷한 가격대 TOP 5</div>
-    <div class="sec-note">사고 싶은 단지와 평형을 고르면, KB시세 기준 비슷한 가격대의 서울 아파트를 역세권·학군·입지 시세·가성비·신축도·단지 규모·면적·전세가율로 같은 산식에 넣어 기준 집과 비슷하거나 더 나은 5곳을 추천합니다(오피스텔·주상복합 제외).</div>
-    <div class="card filters">
-      <div class="fgrid">
-        <div class="field full">
-          <label for="r-q"><span class="idx">01</span> 기준 단지 — 단지명, 「동 이름 + 단지명」, 평형을 붙여 써도 됩니다</label>
-          <input type="search" id="r-q" class="reco-q" placeholder="예: 상도삼호 31평형 · 헬리오시티 84㎡ · 고덕그라시움" autocomplete="off">
-          <div class="chips reco-sugg" id="rSugg" aria-live="polite"></div>
-        </div>
-        <div class="field full">
-          <label><span class="idx">02</span> 평형 (KB 주택형 · 일반거래가)</label>
-          <div class="chips" id="rTypes"><span class="sec-note">단지를 먼저 고르세요.</span></div>
-        </div>
-        <div class="field">
-          <label for="r-band"><span class="idx">03</span> 가격 범위 (KB 일반거래가 기준)</label>
-          <select id="r-band"><option value="0.05">±5%</option><option value="0.1" selected>±10%</option><option value="0.15">±15%</option><option value="0.2">±20%</option></select>
-        </div>
-        <div class="field">
-          <label for="r-area"><span class="idx">04</span> 면적</label>
-          <select id="r-area"><option value="similar">비슷하게 (−10% ~ +15%)</option><option value="wider" selected>비슷하거나 넓게 (−15% ~ +35%)</option><option value="any">면적 무관</option></select>
-        </div>
-        <div class="field">
-          <label for="r-scope"><span class="idx">05</span> 찾는 지역</label>
-          <select id="r-scope">
-            <option value="similar" selected>서울 전체 · 시세가 비슷한 동부터 500곳</option>
-            <option value="gu">기준 단지와 같은 자치구</option>
-            <option value="gus">고른 자치구에서만 (최대 5곳)</option>
-          </select>
-          <div id="rGuBox" hidden style="margin-top:10px">
-            <div class="chips gu-chips" id="r-gu"></div>
-            <div class="gu-picked" id="rGuPicked"></div>
-          </div>
-        </div>
-        <div class="field">
-          <label for="r-hh"><span class="idx">06</span> 단지 규모</label>
-          <select id="r-hh"><option value="0">규모 무관</option><option value="300" selected>300세대 이상</option><option value="500">500세대 이상</option><option value="1000">1,000세대 이상</option></select>
-        </div>
-        <div class="field">
-          <label for="r-rent"><span class="idx">07</span> 임대세대 비율</label>
-          <select id="r-rent">
-            <option value="0">상관없음 (모두 비교)</option>
-            <option value="30" selected>30% 넘으면 제외</option>
-            <option value="15">15% 넘으면 제외</option>
-            <option value="1">임대세대가 있으면 제외</option>
-          </select>
-          <div class="sec-note" style="margin-top:6px;font-size:13.5px">임대 비중이 큰 단지는 거래가 드물어 같은 값이라도 되팔기 어렵습니다. 단지 검색과 같은 기준입니다.</div>
+  <section class="search-sec" id="reco-sec" aria-labelledby="recoTitle" data-pane="reco">
+  <div class="eyebrow">진가 매물 추천</div>
+  <div class="sec-title" id="recoTitle">이 집과 같은 돈이면 어디가 더 나을까? — 비슷한 가격대 TOP 5</div>
+  <div class="sec-note">사고 싶은 단지와 평형을 고르면, KB시세 기준 비슷한 가격대의 서울 아파트를 역세권·학군·입지 시세·가성비·신축도·단지 규모·면적·전세가율로 같은 산식에 넣어 기준 집과 비슷하거나 더 나은 5곳을 추천합니다(오피스텔·주상복합 제외).</div>
+  <div class="card filters">
+    <div class="fgrid">
+      <div class="field full">
+        <label for="r-q"><span class="idx">01</span> 기준 단지 — 단지명, 「동 이름 + 단지명」, 평형을 붙여 써도 됩니다</label>
+        <input type="search" id="r-q" class="reco-q" placeholder="예: 상도삼호 31평형 · 헬리오시티 84㎡ · 고덕그라시움" autocomplete="off">
+        <div class="chips reco-sugg" id="rSugg" aria-live="polite"></div>
+      </div>
+      <div class="field full">
+        <label><span class="idx">02</span> 평형 (KB 주택형 · 일반거래가)</label>
+        <div class="chips" id="rTypes"><span class="sec-note">단지를 먼저 고르세요.</span></div>
+      </div>
+      <div class="field">
+        <label for="r-band"><span class="idx">03</span> 가격 범위 (KB 일반거래가 기준)</label>
+        <select id="r-band"><option value="0.05">±5%</option><option value="0.1" selected>±10%</option><option value="0.15">±15%</option><option value="0.2">±20%</option></select>
+      </div>
+      <div class="field">
+        <label for="r-area"><span class="idx">04</span> 면적</label>
+        <select id="r-area"><option value="similar">비슷하게 (−10% ~ +15%)</option><option value="wider" selected>비슷하거나 넓게 (−15% ~ +35%)</option><option value="any">면적 무관</option></select>
+      </div>
+      <div class="field">
+        <label for="r-scope"><span class="idx">05</span> 찾는 지역</label>
+        <select id="r-scope">
+          <option value="similar" selected>서울 전체 · 시세가 비슷한 동부터 500곳</option>
+          <option value="gu">기준 단지와 같은 자치구</option>
+          <option value="gus">고른 자치구에서만 (최대 5곳)</option>
+        </select>
+        <div id="rGuBox" hidden style="margin-top:10px">
+          <div class="chips gu-chips" id="r-gu"></div>
+          <div class="gu-picked" id="rGuPicked"></div>
         </div>
       </div>
-      <div class="search-bar">
-        <span class="sec-note" id="rStatus" aria-live="polite">단지명을 입력해 기준 집을 고르세요. 첫 추천은 비교 단지 KB시세를 받느라 1분 안팎 걸리고, 받은 시세는 24시간 이 브라우저에 보관됩니다.</span>
-        <button type="button" class="btn-search" id="rRunBtn" disabled>추천 받기</button>
+      <div class="field">
+        <label for="r-hh"><span class="idx">06</span> 단지 규모</label>
+        <select id="r-hh"><option value="0">규모 무관</option><option value="300" selected>300세대 이상</option><option value="500">500세대 이상</option><option value="1000">1,000세대 이상</option></select>
+      </div>
+      <div class="field">
+        <label for="r-rent"><span class="idx">07</span> 임대세대 비율</label>
+        <select id="r-rent">
+          <option value="0">상관없음 (모두 비교)</option>
+          <option value="30" selected>30% 넘으면 제외</option>
+          <option value="15">15% 넘으면 제외</option>
+          <option value="1">임대세대가 있으면 제외</option>
+        </select>
+        <div class="sec-note" style="margin-top:6px;font-size:13.5px">임대 비중이 큰 단지는 거래가 드물어 같은 값이라도 되팔기 어렵습니다. 단지 검색과 같은 기준입니다.</div>
       </div>
     </div>
-    <div class="results" id="rResults">
-      <div id="rTarget"></div>
-      <div class="res-bar"><span class="count" id="rCount">추천 TOP 5</span><span class="sec-note" id="rNote"></span></div>
-      <div class="best-grid" id="rList"></div>
-      <div class="map-box" id="recoMapBox" hidden>
-        <div class="map-head"><b>추천 단지 위치</b>
-          <label class="chk map-toggle"><input type="checkbox" id="recoMapInfra" checked> 도보 10분 안 <b>지하철역·초등학교</b> 함께 보기</label>
-          <span class="sec-note">회색은 기준으로 삼은 집, 파랑은 추천 단지입니다.</span>
-        </div>
-        <div class="jg-map" id="recoMap"></div>
-        <div class="map-legend" id="recoMapLegend"></div>
-      </div>
-      <details class="score-method">
-        <summary>추천 기준 · 점수 산식 (100점)</summary>
-        <ul id="rMethod"></ul>
-        <p>기준 집과 후보를 같은 산식으로 점수화해, 기준 집보다 3점 넘게 낮지 않은 곳을 점수 순으로 5곳 추천합니다(단지마다 점수가 가장 높은 주택형 하나). 모자라면 비슷한 가격대의 나머지 후보를 「참고」로 붙입니다. 가격 범위는 KB 일반거래가 기준이고, 매물 호가·최근 실거래는 KB부동산에 올라온 값을 함께 보여 줍니다. 역세권(가장 가까운 역까지 직선거리·환승역)과 학군(배정 초등학교·가까운 중학교·반경 1km 일반교과 학원 수)은 KB부동산 지도 정보로 반영합니다. 거리는 직선거리라 실제 도보 거리는 더 길 수 있고, 향·층(매물마다 다름)·학교 수준(학업성취도·진학률)은 반영하지 않으니 현장 확인이 필요합니다. 카드의 「연간」 줄(올해 KB 시세 변동·작년 말 대비·학원 수 전년 대비)은 매주 쌓는 연간 기록이 생긴 단지에만 표시되며 점수에는 넣지 않습니다.</p>
-        <p class="open-src"><b>이 점수, 어떻게 셈하는지 직접 보실 수 있습니다.</b> <a href="/jinga-reco.mjs" target="_blank" rel="noopener"><code>jinga-reco.mjs</code></a>·<a href="/jinga-kb.mjs" target="_blank" rel="noopener"><code>jinga-kb.mjs</code></a> — 코드와 「왜 이렇게 셈하는가」를 적은 설명이 그대로 들어 있습니다. 셈이 틀렸거나 역세권·학군 반영에 고칠 곳이 보이면 <a href="#board" data-board-open="reco">의견 남기기</a>. 받은 의견은 검토해 반영합니다. <span class="dim">(메일이 편하시면 <a href="mailto:tjtlswns95@gmail.com">tjtlswns95@gmail.com</a>)</span></p>
-      </details>
+    <div class="search-bar">
+      <span class="sec-note" id="rStatus" aria-live="polite">단지명을 입력해 기준 집을 고르세요. 첫 추천은 비교 단지 KB시세를 받느라 1분 안팎 걸리고, 받은 시세는 24시간 이 브라우저에 보관됩니다.</span>
+      <button type="button" class="btn-search" id="rRunBtn" disabled>추천 받기</button>
     </div>
-  </section>
+  </div>
+  <div class="results" id="rResults">
+    <div id="rTarget"></div>
+    <div class="res-bar"><span class="count" id="rCount">추천 TOP 5</span><span class="sec-note" id="rNote"></span></div>
+    <div class="best-grid" id="rList"></div>
+    <div class="map-box" id="recoMapBox" hidden>
+      <div class="map-head"><b>추천 단지 위치</b>
+        <label class="chk map-toggle"><input type="checkbox" id="recoMapInfra" checked> 도보 10분 안 <b>지하철역·초등학교</b> 함께 보기</label>
+        <span class="sec-note">회색은 기준으로 삼은 집, 파랑은 추천 단지입니다.</span>
+      </div>
+      <div class="jg-map" id="recoMap"></div>
+      <div class="map-legend" id="recoMapLegend"></div>
+    </div>
+    <details class="score-method">
+      <summary>추천 기준 · 점수 산식 (100점)</summary>
+      <ul id="rMethod"></ul>
+      <p>기준 집과 후보를 같은 산식으로 점수화해, 기준 집보다 3점 넘게 낮지 않은 곳을 점수 순으로 5곳 추천합니다(단지마다 점수가 가장 높은 주택형 하나). 모자라면 비슷한 가격대의 나머지 후보를 「참고」로 붙입니다. 가격 범위는 KB 일반거래가 기준이고, 매물 호가·최근 실거래는 KB부동산에 올라온 값을 함께 보여 줍니다. 역세권(가장 가까운 역까지 직선거리·환승역)과 학군(배정 초등학교·가까운 중학교·반경 1km 일반교과 학원 수)은 KB부동산 지도 정보로 반영합니다. 거리는 직선거리라 실제 도보 거리는 더 길 수 있고, 향·층(매물마다 다름)·학교 수준(학업성취도·진학률)은 반영하지 않으니 현장 확인이 필요합니다. 카드의 「연간」 줄(올해 KB 시세 변동·작년 말 대비·학원 수 전년 대비)은 매주 쌓는 연간 기록이 생긴 단지에만 표시되며 점수에는 넣지 않습니다.</p>
+      <p class="open-src"><b>이 점수, 어떻게 셈하는지 직접 보실 수 있습니다.</b> <a href="/jinga-reco.mjs" target="_blank" rel="noopener"><code>jinga-reco.mjs</code></a>·<a href="/jinga-kb.mjs" target="_blank" rel="noopener"><code>jinga-kb.mjs</code></a> — 코드와 「왜 이렇게 셈하는가」를 적은 설명이 그대로 들어 있습니다. 셈이 틀렸거나 역세권·학군 반영에 고칠 곳이 보이면 <a href="#board" data-board-open="reco">의견 남기기</a>. 받은 의견은 검토해 반영합니다. <span class="dim">(메일이 편하시면 <a href="mailto:tjtlswns95@gmail.com">tjtlswns95@gmail.com</a>)</span></p>
+    </details>
+  </div>
+</section>
 
   <!-- ══ 커뮤니티 모아 보기 — 단지 검색 없이 탭으로 들어와 단지별로 나눠 봅니다 ══ -->
-  <section class="search-sec" id="community-hub" aria-labelledby="hubTitle">
+  <section class="search-sec" id="community-hub" aria-labelledby="hubTitle" data-pane="hub">
     <div class="eyebrow">진가 커뮤니티</div>
     <div class="sec-title" id="hubTitle">단지별 이웃 평가 · 임장 후기 · 임장 동행</div>
     <div class="sec-note">이웃이 남긴 평가와 임장 후기를 <b>단지별로 모아</b> 봅니다. 위 칸에 단지 이름·지역·동을 치면 글이 아직 없는 단지도 찾아서 <b>첫 평가</b>를 남길 수 있습니다. 카드를 누르면 그 단지의 평가·후기·동행 창이 열립니다. 단지 검색 결과 카드에서도 그대로 들어올 수 있습니다.</div>
@@ -1995,49 +2094,50 @@
   </section>
 
   <!-- ── 추가비용 계산기 ── -->
-  <section class="search-sec" id="calc-sec">
-    <div class="eyebrow">비용 계산</div>
-    <div class="sec-title">취득세 · 중개보수 추가비용 계산기</div>
-    <div class="sec-note">매매가와 조건을 입력하면 취득 관련 세금과 중개보수를 합산합니다.</div>
-    <div class="card calc-card">
-      <div class="calc-grid">
-        <div class="calc-inputs">
-          <div class="calc-field">
-            <label>매매가액</label>
-            <div class="suffix"><input type="number" id="c-price" min="1" step="0.1" value="13"><span>억원</span></div>
-          </div>
-          <div class="calc-field">
-            <label>전용면적</label>
-            <div class="suffix"><input type="number" id="c-area" min="10" step="1" value="84"><span>㎡</span></div>
-          </div>
-          <div class="calc-field">
-            <label>취득 유형</label>
-            <select id="c-type">
-              <option value="one">1주택 (일반 · 1~3% 차등)</option>
-              <option value="m2">2주택 (조정대상지역 · 8%)</option>
-              <option value="m3">3주택 이상 · 법인 (12%)</option>
-            </select>
-          </div>
-          <div class="calc-field">
-            <label class="chk"><input type="checkbox" id="c-first"> 생애최초 취득세 감면 (12억 이하 · 최대 200만원)</label>
-          </div>
+  <section class="search-sec" id="calc-sec" data-pane="calc">
+  <div class="eyebrow">비용 계산</div>
+  <div class="sec-title">취득세 · 중개보수 추가비용 계산기</div>
+  <div class="sec-note">매매가와 조건을 입력하면 취득 관련 세금과 중개보수를 합산합니다.</div>
+  <div class="card calc-card">
+    <div class="calc-grid">
+      <div class="calc-inputs">
+        <div class="calc-field">
+          <label>매매가액</label>
+          <div class="suffix"><input type="number" id="c-price" min="1" step="0.1" value="13"><span>억원</span></div>
         </div>
-        <div class="calc-out">
-          <div id="calcOut"></div>
-          <div class="calc-note">
-            취득세는 1주택 기준 6억 이하 1.0% · 6~9억 1~3% 차등 · 9억 초과 3.0%이며, 지방교육세(취득세의 10%)와 농어촌특별세(전용 85㎡ 초과 시 0.2%)가 가산됩니다.
-            중개보수는 서울시 매매 상한요율(9~12억 0.5% · 12~15억 0.6% · 15억 이상 0.7%) 기준이며 부가세 별도·협의 가능합니다.
-            다주택 중과율·조정대상지역 여부·일시적 2주택 등은 실제 적용 시 달라질 수 있어 참고용입니다.
-          </div>
+        <div class="calc-field">
+          <label>전용면적</label>
+          <div class="suffix"><input type="number" id="c-area" min="10" step="1" value="84"><span>㎡</span></div>
+        </div>
+        <div class="calc-field">
+          <label>취득 유형</label>
+          <select id="c-type">
+            <option value="one">1주택 (일반 · 1~3% 차등)</option>
+            <option value="m2">2주택 (조정대상지역 · 8%)</option>
+            <option value="m3">3주택 이상 · 법인 (12%)</option>
+          </select>
+        </div>
+        <div class="calc-field">
+          <label class="chk"><input type="checkbox" id="c-first"> 생애최초 취득세 감면 (12억 이하 · 최대 200만원)</label>
+        </div>
+      </div>
+      <div class="calc-out">
+        <div id="calcOut"></div>
+        <div class="calc-note">
+          취득세는 1주택 기준 6억 이하 1.0% · 6~9억 1~3% 차등 · 9억 초과 3.0%이며, 지방교육세(취득세의 10%)와 농어촌특별세(전용 85㎡ 초과 시 0.2%)가 가산됩니다.
+          중개보수는 서울시 매매 상한요율(9~12억 0.5% · 12~15억 0.6% · 15억 이상 0.7%) 기준이며 부가세 별도·협의 가능합니다.
+          다주택 중과율·조정대상지역 여부·일시적 2주택 등은 실제 적용 시 달라질 수 있어 참고용입니다.
+          금액은 <b>만원 단위로 끊어</b> 적었고 합계도 끊은 값끼리 더했습니다 — 표에 보이는 숫자를 더하면 그대로 합계가 됩니다.
         </div>
       </div>
     </div>
-  </section>
+  </div>
+</section>
 
 </main>
 
 <!-- ══════════ 시장 펄스 ══════════ -->
-<section class="pulse" id="pulse-sec">
+<section class="pulse" id="pulse-sec" data-pane="market">
   <div class="wrap">
     <div class="pulse-grid">
       <div class="pcell">
@@ -2089,6 +2189,12 @@
 
   <!-- ══ 참고: 시장 지표 · 지역 시세 ══ -->
   <!-- ── 시장 흐름 대시보드: 여러 지표 그래프를 골라 함께 보기(jinga-flow.mjs · /api/market-flow) ── -->
+  <div class="fold" id="fold-flow" data-pane="market">
+    <button class="fold-bar" type="button" aria-expanded="false" aria-controls="foldbody-flow">
+      <span class="fold-txt"><span class="fold-t">주택시장 주요 지표</span><span class="fold-s">KB 주간·월간 주택가격동향 · 시장금리 — 그래프 10종을 골라 봅니다</span></span>
+      <span class="fold-mark" aria-hidden="true">▾</span>
+    </button>
+    <div class="fold-body" id="foldbody-flow" inert>
   <section class="flow-sec" id="flow-sec" aria-labelledby="flowTitle">
     <div class="eyebrow">시장 흐름 · 지표 대시보드</div>
     <div class="flow-head">
@@ -2104,8 +2210,16 @@
     <div class="chips flow-chips" id="flowChips" role="group" aria-label="표시할 그래프"></div>
     <div class="flow-grid" id="flowGrid"><div class="flow-empty">시장 지표를 불러오는 중입니다…</div></div>
   </section>
+    </div>
+  </div>
 
   <!-- ── 상단: 지수 차트 + 정책 ── -->
+  <div class="fold" id="fold-idx" data-pane="market">
+    <button class="fold-bar" type="button" aria-expanded="false" aria-controls="foldbody-idx">
+      <span class="fold-txt"><span class="fold-t">주간지수 · 정책</span><span class="fold-s">한국부동산원 주간 매매가격지수와 최근 1개월 정책 뉴스</span></span>
+      <span class="fold-mark" aria-hidden="true">▾</span>
+    </button>
+    <div class="fold-body" id="foldbody-idx" inert>
   <section style="margin-top:34px">
     <div class="eyebrow">한국부동산원 주간지수 · 정책</div>
     <div class="top-grid">
@@ -2143,8 +2257,16 @@
 
     </div>
   </section>
+    </div>
+  </div>
 
   <!-- ── 금리 차트 ── -->
+  <div class="fold" id="fold-rate" data-pane="market">
+    <button class="fold-bar" type="button" aria-expanded="false" aria-controls="foldbody-rate">
+      <span class="fold-txt"><span class="fold-t">주택담보대출 금리</span><span class="fold-s">KB국민·신한·하나·우리 최신 공시 — 최저 / 평균 / 최고</span></span>
+      <span class="fold-mark" aria-hidden="true">▾</span>
+    </button>
+    <div class="fold-body" id="foldbody-rate" inert>
   <section class="rate-sec">
     <div class="eyebrow">금융 환경</div>
     <div class="sec-title">주택담보대출 금리 — 4대 은행 최신 공시</div>
@@ -2157,8 +2279,10 @@
       <div class="chart-box"><canvas id="rateChart" height="200"></canvas></div>
     </div>
   </section>
+    </div>
+  </div>
 
-  <section class="map-section" id="region-map">
+  <section class="map-section" id="region-map" data-pane="map">
   <div class="jg-wrap">
     <div class="section-head">
       <div class="jg-eyebrow">세부 데이터 · 국토교통부 실거래가 집계</div>
@@ -2210,71 +2334,71 @@
   </section>
 
   <!-- ── 주간 보고서 메일 구독 ── -->
-  <section class="search-sec" id="mail-sec">
-    <div class="eyebrow">주간 보고서</div>
-    <div class="sec-title">진가 주간 보고서를 메일로 받아보기</div>
-    <div class="sec-note">원하는 <b>자치구 · 예산 · 면적</b>을 정해 신청하면, 매주 월요일 아침 그 조건으로 만든 진가 BEST 5 · 가격 동향 · 호가 vs KB시세 · 지역 뉴스 보고서를 보내드립니다. 신청하면 확인 메일이 가고, 메일의 「구독 확인」을 눌러야 구독이 시작됩니다. 이미 구독 중인 주소로 조건을 바꿔 다시 신청하면 조건 변경 확인 메일이 갑니다. 모든 메일에 수신 거부 링크가 들어갑니다.</div>
-    <div class="card filters mail-card">
-      <div class="fgrid mail-criteria">
-        <div class="field full">
-          <div class="gu-head">
-            <label><span class="idx">01</span> 보고서 자치구 <span id="mGuHint" style="font-weight:600; color:var(--muted)"></span></label>
-            <button type="button" class="reset" id="mCopySearch">위 단지 검색 조건 가져오기</button>
-          </div>
-          <div class="chips" id="m-gu" style="margin-top:9px"></div>
+  <section class="search-sec" id="mail-sec" data-pane="mail">
+  <div class="eyebrow">주간 보고서</div>
+  <div class="sec-title">진가 주간 보고서를 메일로 받아보기</div>
+  <div class="sec-note">원하는 <b>자치구 · 예산 · 면적</b>을 정해 신청하면, 매주 월요일 아침 그 조건으로 만든 진가 BEST 5 · 가격 동향 · 호가 vs KB시세 · 지역 뉴스 보고서를 보내드립니다. 신청하면 확인 메일이 가고, 메일의 「구독 확인」을 눌러야 구독이 시작됩니다. 이미 구독 중인 주소로 조건을 바꿔 다시 신청하면 조건 변경 확인 메일이 갑니다. 모든 메일에 수신 거부 링크가 들어갑니다.</div>
+  <div class="card filters mail-card">
+    <div class="fgrid mail-criteria">
+      <div class="field full">
+        <div class="gu-head">
+          <label><span class="idx">01</span> 보고서 자치구 <span id="mGuHint" style="font-weight:600; color:var(--muted)"></span></label>
+          <button type="button" class="reset" id="mCopySearch">위 단지 검색 조건 가져오기</button>
         </div>
-        <div class="field">
-          <label><span class="idx">02</span> 예산 (하한 ~ 상한)</label>
-          <div class="between">
-            <div class="suffix"><input type="number" id="m-budget-min" min="0" step="0.5" placeholder="하한 없음" aria-label="보고서 예산 하한(억원)"><span>억</span></div>
-            <span class="tilde">~</span>
-            <div class="suffix"><input type="number" id="m-budget" min="1" step="0.5" value="13" aria-label="보고서 예산 상한(억원)"><span>억</span></div>
-          </div>
-        </div>
-        <div class="field">
-          <label><span class="idx">03</span> 전용면적 (하한 ~ 상한 · ㎡)</label>
-          <div class="between">
-            <div class="suffix"><input type="number" id="m-area" min="0" step="1" value="59" aria-label="보고서 전용면적 하한(㎡)"><span>㎡</span></div>
-            <span class="tilde">~</span>
-            <div class="suffix"><input type="number" id="m-area-max" min="0" step="1" placeholder="상한 없음" aria-label="보고서 전용면적 상한(㎡)"><span>㎡</span></div>
-          </div>
-        </div>
-        <div class="field">
-          <label><span class="idx">04</span> 단지 규모</label>
-          <select id="m-hh">
-            <option value="0">상관없음</option>
-            <option value="300" selected>300세대 이상</option>
-            <option value="500">500세대 이상</option>
-            <option value="1000">1,000세대 이상</option>
-          </select>
-        </div>
-        <div class="field">
-          <label for="m-rent"><span class="idx">05</span> 임대세대 비율</label>
-          <select id="m-rent">
-            <option value="0">상관없음</option>
-            <option value="30" selected>30% 넘으면 제외</option>
-            <option value="15">15% 넘으면 제외</option>
-            <option value="1">임대세대가 있으면 제외</option>
-          </select>
-          <div class="sec-note" style="margin-top:6px;font-size:13.5px">임대 비중이 큰 단지는 거래가 드물어 같은 값이라도 되팔기 어렵습니다. 단지 검색·매물 추천과 같은 기준입니다.</div>
-        </div>
-        <div class="field">
-          <label><span class="idx">06</span> 예산 판단 기준</label>
-          <select id="m-basis">
-            <option value="ask" selected>KB 매물 호가 평균 (매물이 없으면 추정 호가)</option>
-            <option value="kb">KB 일반거래가 (KB시세)</option>
-          </select>
+        <div class="chips" id="m-gu" style="margin-top:9px"></div>
+      </div>
+      <div class="field">
+        <label><span class="idx">02</span> 예산 (하한 ~ 상한)</label>
+        <div class="between">
+          <div class="suffix"><input type="number" id="m-budget-min" min="0" step="0.5" placeholder="하한 없음" aria-label="보고서 예산 하한(억원)"><span>억</span></div>
+          <span class="tilde">~</span>
+          <div class="suffix"><input type="number" id="m-budget" min="1" step="0.5" value="13" aria-label="보고서 예산 상한(억원)"><span>억</span></div>
         </div>
       </div>
-      <form id="mailForm" class="mail-form" novalidate>
-        <div class="mail-input"><input type="email" id="mailEmail" required maxlength="254" placeholder="name@example.com" autocomplete="email" aria-label="메일 주소"></div>
-        <input type="text" id="mailWebsite" name="website" tabindex="-1" autocomplete="off" class="hp" aria-hidden="true">
-        <button type="submit" class="btn-search" id="mailBtn">이 조건으로 구독 신청</button>
-      </form>
-      <label class="chk mail-consent"><input type="checkbox" id="mailConsent"> (필수) 개인정보 수집·이용 동의 — 수집 항목: 메일 주소, 보고서 조건(자치구·예산·면적 등) · 목적: 조건별 주간 보고서 발송 · 보유 기간: 구독 해지 시 즉시 삭제(확인하지 않은 신청은 7일 뒤 삭제)</label>
-      <div class="sec-note" id="mailStatus" aria-live="polite"></div>
+      <div class="field">
+        <label><span class="idx">03</span> 전용면적 (하한 ~ 상한 · ㎡)</label>
+        <div class="between">
+          <div class="suffix"><input type="number" id="m-area" min="0" step="1" value="59" aria-label="보고서 전용면적 하한(㎡)"><span>㎡</span></div>
+          <span class="tilde">~</span>
+          <div class="suffix"><input type="number" id="m-area-max" min="0" step="1" placeholder="상한 없음" aria-label="보고서 전용면적 상한(㎡)"><span>㎡</span></div>
+        </div>
+      </div>
+      <div class="field">
+        <label><span class="idx">04</span> 단지 규모</label>
+        <select id="m-hh">
+          <option value="0">상관없음</option>
+          <option value="300" selected>300세대 이상</option>
+          <option value="500">500세대 이상</option>
+          <option value="1000">1,000세대 이상</option>
+        </select>
+      </div>
+      <div class="field">
+        <label for="m-rent"><span class="idx">05</span> 임대세대 비율</label>
+        <select id="m-rent">
+          <option value="0">상관없음</option>
+          <option value="30" selected>30% 넘으면 제외</option>
+          <option value="15">15% 넘으면 제외</option>
+          <option value="1">임대세대가 있으면 제외</option>
+        </select>
+        <div class="sec-note" style="margin-top:6px;font-size:13.5px">임대 비중이 큰 단지는 거래가 드물어 같은 값이라도 되팔기 어렵습니다. 단지 검색·매물 추천과 같은 기준입니다.</div>
+      </div>
+      <div class="field">
+        <label><span class="idx">06</span> 예산 판단 기준</label>
+        <select id="m-basis">
+          <option value="ask" selected>KB 매물 호가 평균 (매물이 없으면 추정 호가)</option>
+          <option value="kb">KB 일반거래가 (KB시세)</option>
+        </select>
+      </div>
     </div>
-  </section>
+    <form id="mailForm" class="mail-form" novalidate>
+      <div class="mail-input"><input type="email" id="mailEmail" required maxlength="254" placeholder="name@example.com" autocomplete="email" aria-label="메일 주소"></div>
+      <input type="text" id="mailWebsite" name="website" tabindex="-1" autocomplete="off" class="hp" aria-hidden="true">
+      <button type="submit" class="btn-search" id="mailBtn">이 조건으로 구독 신청</button>
+    </form>
+    <label class="chk mail-consent"><input type="checkbox" id="mailConsent"> (필수) 개인정보 수집·이용 동의 — 수집 항목: 메일 주소, 보고서 조건(자치구·예산·면적 등) · 목적: 조건별 주간 보고서 발송 · 보유 기간: 구독 해지 시 즉시 삭제(확인하지 않은 신청은 7일 뒤 삭제)</label>
+    <div class="sec-note" id="mailStatus" aria-live="polite"></div>
+  </div>
+</section>
 
 </div>
 
@@ -2464,7 +2588,16 @@
   </div>
 
 <footer>
-  <div class="wrap foot-inner">
+  <!-- 참고 자료는 접어 둡니다 (2026-12-06) — 첫 화면 2,775px 중 푸터가 1,252px 이었습니다.
+       법적 고지 줄은 접지 않고 아래에 따로 둡니다. -->
+  <div class="wrap">
+  <div class="fold" id="fold-foot">
+    <button class="fold-bar" type="button" aria-expanded="false" aria-controls="foldbody-foot">
+      <span class="fold-txt"><span class="fold-t">자료 출처 · 표시 안내 · 자치구별 단지 정보</span><span class="fold-s">무엇을 어디서 받아오는지, 무엇을 싣지 않는지</span></span>
+      <span class="fold-mark" aria-hidden="true">▾</span>
+    </button>
+    <div class="fold-body" id="foldbody-foot" inert>
+  <div class="foot-inner">
     <div class="gu-dir">
       <h5>자치구별 단지 정보 <span class="gu-dir-note">국토교통부 공식 자료 — 지하주차 대수·세대수·면적대별 세대수</span></h5>
       <nav class="gu-links" aria-label="자치구별 단지 정보">
@@ -2515,8 +2648,13 @@
       이 페이지는 공식·공개 데이터 원천에서 자동으로 받아온 값만 표시합니다. 원천이 일시적으로 응답하지 않으면 마지막으로 성공한 값을 보여주고, 한 번도 받아오지 못한 항목은 비워 둡니다. 실시간으로 연동되지 않는 지표(기준금리·국토부 실거래가)는 싣지 않습니다.
       단지 검색 점수는 KB시세와 단지 정보로, 매물 추천 점수는 여기에 KB부동산 지도의 역·학교·학원 정보를 더해 계산한 참고값입니다. 취득세·중개보수 계산기는 입력값으로 계산하는 참고용 도구입니다.
       <b>진가는 공인중개사가 아니며 중개·알선을 하지 않습니다.</b>
-      <p class="legal-links"><a href="/legal.html#terms">이용약관</a> · <a href="/legal.html#privacy"><b>개인정보처리방침</b></a> · <a href="/legal.html#invest">투자 관련 고지</a> · <a href="/legal.html#broker">중개 관련 고지</a> · <a href="/legal.html#data">데이터 출처와 한계</a> · <a href="#board" data-board-open=""><b>의견·문의</b></a></p>
     </div>
+  </div>
+    </div>
+  </div>
+  <div class="wrap">
+    <p class="legal-links"><a href="/legal.html#terms">이용약관</a> · <a href="/legal.html#privacy"><b>개인정보처리방침</b></a> · <a href="/legal.html#invest">투자 관련 고지</a> · <a href="/legal.html#broker">중개 관련 고지</a> · <a href="/legal.html#data">데이터 출처와 한계</a> · <a href="#board" data-board-open=""><b>의견·문의</b></a></p>
+  </div>
   </div>
 </footer>
 </div><!-- /view-realestate -->
@@ -2964,16 +3102,28 @@ function calcAll(){
   const vat    = bk.fee*0.1;
   const extra  = acqNet + edu + farm + stamp + bk.fee + vat;
 
-  const w = n => Math.round(n).toLocaleString('ko-KR')+'원';
+  // 만원 단위로 끊습니다 — 아래에서 **끊은 값끼리** 더해야 표가 맞습니다
+  const man = n => Math.round(n / 10000);
+  // 만원 → '13억 5,183만원' · '35만원' · '1억원' (보고서의 fmtEok 와 같은 읽는 방식)
+  const w = m => {
+    if(!m) return '0원';
+    const eok = Math.floor(m / 10000), rest = m % 10000;
+    return (eok ? eok.toLocaleString('ko-KR') + '억' + (rest ? ' ' : '') : '')
+         + (rest || !eok ? rest.toLocaleString('ko-KR') + '만' : '') + '원';
+  };
+  const mAcq = man(acqNet), mEdu = man(edu), mFarm = man(farm);
+  const mStamp = man(stamp), mBk = man(bk.fee), mVat = man(vat);
+  // 합계는 원이 아니라 **보이는 값**을 더합니다 (안 그러면 표가 1~2만원씩 어긋나 보입니다)
+  const mExtra = mAcq + mEdu + mFarm + mStamp + mBk + mVat;
   document.getElementById('calcOut').innerHTML = `
-    <div class="out-row"><span class="k">취득세 본세 <em>(${r.toFixed(2)}%)</em>${disc?` <span class="disc-tag">−생애최초 ${(disc/10000).toLocaleString()}만</span>`:''}</span><span class="v">${w(acqNet)}</span></div>
-    <div class="out-row"><span class="k">지방교육세</span><span class="v">${w(edu)}</span></div>
-    <div class="out-row"><span class="k">농어촌특별세 <em>(${over85?'85㎡ 초과':'85㎡ 이하 · 비과세'})</em></span><span class="v">${w(farm)}</span></div>
-    <div class="out-row"><span class="k">인지세</span><span class="v">${w(stamp)}</span></div>
-    <div class="out-row"><span class="k">중개보수 <em>(상한 ${(bk.rate*100).toFixed(1)}%)</em></span><span class="v">${w(bk.fee)}</span></div>
-    <div class="out-row"><span class="k">중개보수 부가세 <em>(10%)</em></span><span class="v">${w(vat)}</span></div>
-    <div class="out-row total"><span class="k">추가비용 합계</span><span class="v">${w(extra)}</span></div>
-    <div class="out-row grand"><span class="k">총 매입자금 <em>(매매가 + 추가비용)</em></span><span class="v">${w(price+extra)}</span></div>`;
+    <div class="out-row"><span class="k">취득세 본세 <em>(${r.toFixed(2)}%)</em>${disc?` <span class="disc-tag">−생애최초 ${(disc/10000).toLocaleString()}만</span>`:''}</span><span class="v">${w(mAcq)}</span></div>
+    <div class="out-row"><span class="k">지방교육세</span><span class="v">${w(mEdu)}</span></div>
+    <div class="out-row"><span class="k">농어촌특별세 <em>(${over85?'85㎡ 초과':'85㎡ 이하 · 비과세'})</em></span><span class="v">${w(mFarm)}</span></div>
+    <div class="out-row"><span class="k">인지세</span><span class="v">${w(mStamp)}</span></div>
+    <div class="out-row"><span class="k">중개보수 <em>(상한 ${(bk.rate*100).toFixed(1)}%)</em></span><span class="v">${w(mBk)}</span></div>
+    <div class="out-row"><span class="k">중개보수 부가세 <em>(10%)</em></span><span class="v">${w(mVat)}</span></div>
+    <div class="out-row total"><span class="k">추가비용 합계</span><span class="v">${w(mExtra)}</span></div>
+    <div class="out-row grand"><span class="k">총 매입자금 <em>(매매가 + 추가비용)</em></span><span class="v">${w(man(price) + mExtra)}</span></div>`;
 }
 ['c-price','c-area','c-type','c-first'].forEach(id=>{
   const el = document.getElementById(id);
@@ -3734,7 +3884,9 @@ function initAptSearch(){
     document.getElementById('c-price').value = (Number(btn.dataset.price) / 10000).toFixed(2);
     document.getElementById('c-area').value = Number(btn.dataset.area).toFixed(2);
     calcAll();
-    document.getElementById('calc-sec').scrollIntoView({ behavior:'smooth', block:'start' });
+    // 접혀 있으면 먼저 펍니다 — 안 펴면 옮겨 가도 빈 줄만 보입니다
+    (window.jingaReveal ? window.jingaReveal('calc-sec') : document.getElementById('calc-sec'))
+      .scrollIntoView({ behavior:'smooth', block:'start' });
   });
 }
 
@@ -3958,7 +4110,9 @@ function initReco(){
     document.getElementById('c-price').value = (Number(btn.dataset.price) / 10000).toFixed(2);
     document.getElementById('c-area').value = Number(btn.dataset.area).toFixed(2);
     calcAll();
-    document.getElementById('calc-sec').scrollIntoView({ behavior:'smooth', block:'start' });
+    // 접혀 있으면 먼저 펍니다 — 안 펴면 옮겨 가도 빈 줄만 보입니다
+    (window.jingaReveal ? window.jingaReveal('calc-sec') : document.getElementById('calc-sec'))
+      .scrollIntoView({ behavior:'smooth', block:'start' });
   });
   recoModule().then(m=>{
     document.getElementById('rMethod').innerHTML = m.RECO_RULES.map(r=>`<li><b>${r.label} ${r.max}점</b> — ${r.desc}</li>`).join('');
@@ -7057,5 +7211,149 @@ setInterval(stampAsOf, 60*1000);   // 페이지를 오래 켜둬도 "기준 시�
         (data.prevAsOf ? ' · 직전 ' + data.prevAsOf + ' 대비 변동 표시' : ' · 주간 변동은 다음 집계부터') + '.';
       return true;
     };  })();
+</script>
+<script>
+/* 하위 뷰 라우터 — 첫 화면(home)과 주제별 뷰 사이를 오갑니다.
+
+   접기로 20.6장을 6.7장까지 줄였지만 여전히 **한 화면에 모든 주제가 쌓여** 있었습니다.
+   접는 것은 길이를 줄이지 구조를 만들지 않습니다. 그래서 주제마다 들어가서 보게 했습니다.
+
+   **DOM 은 옮기지 않았습니다.** 요소에 붙은 data-pane 이름만 보고 켜고 끕니다 —
+   돌아가는 검색·추천·커뮤니티 배선을 건드리지 않는 것이 가장 중요했습니다.
+   같은 이름을 여러 요소가 가질 수 있어 껍데기도 필요 없습니다(시장 지표는 네 곳에 흩어져 있습니다).
+
+   **옛 주소가 살아 있어야 합니다** — 이미 보낸 메일의 조건 바꾸기 링크(?sub_gus=...#mail-sec),
+   블로그·문서에 적어 둔 #region-map 같은 것들. 그래서 아는 이름을 적어 두는 대신
+   어떤 id 를 받든 **그 요소가 들어 있는 뷰**를 찾아 그리로 옮깁니다. */
+(function(){
+  var view = document.getElementById('view-realestate');
+  if(!view) return;
+  var hero = document.getElementById('hero-search');
+  var nav = document.querySelector('nav.quicknav');
+  var all = function(){ return view.querySelectorAll('[data-pane]'); };
+  var names = [];
+  Array.prototype.forEach.call(all(), function(e){
+    if(names.indexOf(e.dataset.pane) < 0) names.push(e.dataset.pane);
+  });
+  if(!names.length) return;
+  var CUR = null;
+
+  function apply(name){
+    if(names.indexOf(name) < 0) name = 'home';
+    if(name === CUR) return name;
+    Array.prototype.forEach.call(all(), function(e){
+      var on = e.dataset.pane === name;
+      e.classList.toggle('on', on);
+      if(on) e.removeAttribute('inert'); else e.setAttribute('inert', '');
+    });
+    if(hero) hero.classList.toggle('compact', name !== 'home');
+    if(nav){
+      nav.classList.toggle('hide', name === 'home');
+      Array.prototype.forEach.call(nav.querySelectorAll('a[data-go]'), function(a){
+        a.classList.toggle('on', a.dataset.go === name);
+      });
+    }
+    CUR = name;
+    return name;
+  }
+
+  /** 어떤 칸이 들어 있는 뷰로 옮깁니다 — 옛 앵커와 코드가 부르는 scrollIntoView 가 이 길로 옵니다 */
+  window.jingaPaneFor = function(el){
+    var box = el && el.closest ? el.closest('[data-pane]') : null;
+    if(!box) return null;
+    return apply(box.dataset.pane);
+  };
+  /** 이름으로 옮깁니다. 주소도 함께 바꿔 뒤로 가기가 됩니다 */
+  window.jingaGoPane = function(name, opts){
+    var got = apply(name);
+    if(!opts || opts.hash !== false){
+      var want = '#/' + got;
+      if(location.hash !== want){
+        try{ history.pushState(null, '', want); }catch(e){ location.hash = want; }
+      }
+    }
+    if(!opts || opts.scroll !== false) window.scrollTo({ top:0, behavior:'smooth' });
+    return got;
+  };
+
+  // 주소 한 줄을 뷰 이름으로 — 새 모양(#/map)이든 옛 앵커(#region-map)든
+  function fromHash(h){
+    var raw = String(h || '').replace(/^#/, '');
+    if(!raw) return 'home';
+    if(raw.charAt(0) === '/') return raw.slice(1) || 'home';
+    var el = document.getElementById(raw);
+    var box = el && el.closest ? el.closest('[data-pane]') : null;
+    return box ? box.dataset.pane : null;       // 모르는 앵커(모달 등)는 건드리지 않습니다
+  }
+
+  // 입구 타일·퀵내비
+  document.addEventListener('click', function(e){
+    var b = e.target && e.target.closest ? e.target.closest('[data-go]') : null;
+    if(!b) return;
+    e.preventDefault();
+    window.jingaGoPane(b.dataset.go);
+  });
+  window.addEventListener('popstate', function(){ apply(fromHash(location.hash) || CUR); });
+  window.addEventListener('hashchange', function(){
+    var n = fromHash(location.hash);
+    if(n) apply(n);
+  });
+  // 인쇄할 때는 전부 펴 둡니다 — 한 뷰만 찍히면 종이가 거짓말을 합니다
+  window.addEventListener('beforeprint', function(){
+    Array.prototype.forEach.call(all(), function(e){
+      e.classList.add('on'); e.removeAttribute('inert');
+    });
+  });
+  window.addEventListener('afterprint', function(){ var c = CUR; CUR = null; apply(c || 'home'); });
+
+  apply(fromHash(location.hash) || 'home');
+})();
+
+/* 접는 구역 — 접힌 안쪽을 가리키는 링크를 누르면 **먼저 펴야** 합니다.
+   퀵내비(#calc-sec 등), 메일의 조건 바꾸기 링크(?sub_gus=…#mail-sec), 코드가 부르는
+   scrollIntoView 가 모두 그렇습니다. 안 펴면 「눌렀는데 아무 일도 없는」 화면이 됩니다. */
+(function(){
+  var folds = document.querySelectorAll('.fold');
+  if(!folds.length) return;
+  function setOpen(f, on){
+    f.classList.toggle('open', on);
+    var bar = f.querySelector('.fold-bar'), body = f.querySelector('.fold-body');
+    if(bar) bar.setAttribute('aria-expanded', on ? 'true' : 'false');
+    if(body){ if(on) body.removeAttribute('inert'); else body.setAttribute('inert',''); }
+  }
+  Array.prototype.forEach.call(folds, function(f){
+    var bar = f.querySelector('.fold-bar');
+    if(bar) bar.addEventListener('click', function(){ setOpen(f, !f.classList.contains('open')); });
+  });
+  /** 그 자리를 보이게 만들고 칸을 돌려줍니다 — 접혀 있으면 펴고, 아니면 그냥 둡니다 */
+  window.jingaReveal = function(target){
+    var el = typeof target === 'string'
+      ? document.getElementById(String(target).replace(/^#/, '')) : target;
+    if(!el) return null;
+    // 다른 하위 뷰에 있으면 먼저 그리로 옮깁니다 — 안 옮기면 접기만 펴고 아무 일도 없습니다
+    if(window.jingaPaneFor) window.jingaPaneFor(el);
+    var f = el.closest ? el.closest('.fold') : null;
+    if(f && !f.classList.contains('open')) setOpen(f, true);
+    return el;
+  };
+  // 앵커를 누를 때 — 브라우저가 옮겨 가기 **전에** 펴야 하므로 캡처 단계에서 받습니다
+  document.addEventListener('click', function(e){
+    var a = e.target && e.target.closest ? e.target.closest('a[href^="#"]') : null;
+    if(!a) return;
+    var id = a.getAttribute('href').slice(1);
+    if(id) window.jingaReveal(id);
+  }, true);
+  window.addEventListener('hashchange', function(){
+    var el = window.jingaReveal(location.hash);
+    if(el) setTimeout(function(){ el.scrollIntoView({ behavior:'smooth', block:'start' }); }, 0);
+  });
+  if(location.hash){
+    var first = window.jingaReveal(location.hash);
+    if(first) setTimeout(function(){ first.scrollIntoView({ block:'start' }); }, 400);
+  }
+  window.addEventListener('beforeprint', function(){
+    Array.prototype.forEach.call(folds, function(f){ setOpen(f, true); });
+  });
+})();
 </script></body>
 </html>

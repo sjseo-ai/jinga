@@ -14,6 +14,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { GU_ORDER, guFacts, schedule, orderWithFirst, man, rentPct } from './_post.mjs';
+import { donePairs } from './post-log.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const PUB = path.join(ROOT, 'site', 'public');
@@ -285,7 +286,10 @@ function main() {
     // (일정이 한 번 밀리면 앞 회차까지 날짜가 통째로 다시 잡혀, 올린 글과 일정표가 어긋났습니다)
     const doneArg = args.find(a => a.startsWith('--done='));
     const done = doneArg ? doneArg.slice(7).split(',').map(s => s.trim()).filter(Boolean)
-      .map(s => { const [gu, date] = s.split(':'); return { gu: gu.trim(), date: (date || '').trim() }; }) : [];
+      .map(s => { const [gu, date] = s.split(':'); return { gu: gu.trim(), date: (date || '').trim() }; })
+      // 적지 않으면 **연재 기록**(data/post-log.json)에서 가져옵니다 — 손으로 적다 틀리면
+      // 올린 글과 일정표의 회차 번호가 어긋납니다. 기록은 post-log.mjs --sync 가 블로그에서 읽습니다.
+      : donePairs();
     const unknown = done.map(d => d.gu).filter(g => !GU_ORDER.includes(g));
     if (unknown.length) throw new Error(`자치구 이름이 아닙니다: ${unknown.join(' ')}`);
     const doneSet = new Set(done.map(d => d.gu));
@@ -293,6 +297,7 @@ function main() {
       .filter(g => !doneSet.has(g));
     const rows = schedule(start, order);
     console.log(`주 2회(화·금) 연재 일정 — ${done.length ? `${done.length}편은 올렸고 남은 ${rows.length}편은 ` : ''}${start} 부터\n`);
+    console.log(doneArg ? '(올린 편은 --done= 으로 주신 값입니다)' : '(올린 편은 연재 기록에서 읽었습니다 — node scripts/post-log.mjs --sync 로 갱신)');
     const W = ['일', '월', '화', '수', '목', '금', '토'];
     const line = (n, date, gu, mark) => {
       const d = date ? new Date(date + 'T00:00:00Z') : null;

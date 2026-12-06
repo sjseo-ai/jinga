@@ -6,6 +6,7 @@ import {
   MIN_DONG_COMPLEXES, MIN_DONG_TRADES, minDongCount, MIN_PARK_PER, orderWithFirst,
 } from '../scripts/_post.mjs';
 import { draft } from '../scripts/post-draft.mjs';
+import { parseFeed, guOfTitle, merge, donePairs } from '../scripts/post-log.mjs';
 
 test('자치구 25개가 가나다순으로 빠짐없이', () => {
   assert.equal(GU_ORDER.length, 25);
@@ -334,4 +335,59 @@ test('「싼 쪽」에 위에서 이미 적은 동이 또 나오면 안 됩니�
   assert.deepEqual(q.topDongs.map(x => x.name), ['동1', '동2', '동3', '동4', '동5']);
   assert.deepEqual(q.lowDongs.map(x => x.name), ['동7', '동6'], '싼 순이되 위 목록과 겹치지 않는 것만');
   assert.equal(new Set([...q.topDongs, ...q.lowDongs].map(x => x.name)).size, 7, '같은 동이 양쪽에 오르지 않습니다');
+});
+
+/* ── 연재 기록 (2026-12-06) ─────────────────────────────────────────────────
+   어디까지 올렸는지가 **사람 기억에만** 있어서, 일정을 뽑을 때마다 손으로 적어야 했고
+   실제로 「광진구를 올렸는지」를 몰라 일정을 추측으로 잡아 둔 적이 있습니다(올렸습니다).
+   이제 블로그 RSS 를 읽어 기록합니다 — 읽기와 합치기가 틀리면 조용히 회차가 어긋나므로 묶어 둡니다. */
+test('RSS 에서 자치구 편만 골라 읽는다', () => {
+  const xml = `<rss><channel>
+    <item><title><![CDATA[광진구 아파트 평당 6,901만원 — 2026년 11월 국토교통부 실거래가로 본 광진구]]></title>
+      <link><![CDATA[https://blog.naver.com/x/1]]></link><pubDate>Fri, 20 Nov 2026 09:00:00 +0900</pubDate></item>
+    <item><title><![CDATA[한은 기준금리 인상과 파급효과]]></title>
+      <link><![CDATA[https://blog.naver.com/x/2]]></link><pubDate>Thu, 26 Nov 2026 09:00:00 +0900</pubDate></item>
+    <item><title><![CDATA[서울에서 30대가 첫 집을 가장 많이 산 구 TOP 3 — 노원·강서·성북]]></title>
+      <link><![CDATA[https://blog.naver.com/x/3]]></link><pubDate>Thu, 15 Oct 2026 09:00:00 +0900</pubDate></item>
+  </channel></rss>`;
+  const got = parseFeed(xml);
+  assert.equal(got.length, 1, '자치구 편 하나만 — 산업분석 글과 TOP3 안내글은 회차가 아닙니다');
+  assert.equal(got[0].gu, '광진구');
+  assert.equal(got[0].date, '2026-11-20');
+  assert.match(got[0].url, /blog\.naver\.com/);
+});
+
+test('제목에서 자치구를 집는다 — 「<자치구> 아파트 평당」 형식만', () => {
+  assert.equal(guOfTitle('도봉구 아파트 평당 3,100만원 — 2026년 11월 실거래가로 본 도봉구'), '도봉구');
+  assert.equal(guOfTitle('강남구 아파트값이 또 올랐다'), null, '형식이 다르면 회차로 세지 않습니다');
+  assert.equal(guOfTitle(''), null);
+});
+
+test('기록은 지우지 않고 합친다 — RSS 는 최근 50편만 줍니다', () => {
+  const old = [{ gu: '노원구', date: '2026-10-20', title: 'ㄱ' }, { gu: '강서구', date: '2026-10-23', title: 'ㄴ' }];
+  const found = [{ gu: '강서구', date: '2026-10-23', title: 'ㄴ' }, { gu: '광진구', date: '2026-11-20', title: 'ㄷ' }];
+  const m = merge(old, found);
+  assert.deepEqual(m.map(x => x.gu), ['노원구', '강서구', '광진구'], '밀려난 편이 사라지지 않고, 날짜순으로');
+  assert.equal(m.length, 3, '같은 자치구를 두 번 세지 않습니다');
+});
+
+test('같은 자치구가 둘이면 먼저 올린 날짜를 남긴다 — 수정 재발행이 회차를 밀지 않게', () => {
+  const m = merge([{ gu: '강남구', date: '2026-10-30' }], [{ gu: '강남구', date: '2026-12-01' }]);
+  assert.equal(m.length, 1);
+  assert.equal(m[0].date, '2026-10-30');
+});
+
+test('일정은 기록에서 올린 편을 빼고 남은 것만 잡는다', () => {
+  const log = { blog: 'x', posts: [{ gu: '노원구', date: '2026-10-20' }, { gu: '광진구', date: '2026-11-20' }] };
+  const done = donePairs(log);
+  assert.deepEqual(done.map(d => d.gu), ['노원구', '광진구']);
+  const left = GU_ORDER.filter(g => !done.some(d => d.gu === g));
+  assert.equal(left.length, 23);
+  assert.equal(left.includes('광진구'), false, '올린 편이 일정에 다시 오르면 안 됩니다');
+  assert.equal(schedule('2026-12-06', left)[0].gu, '강남구');
+});
+
+test('자치구가 아닌 이름은 기록에서 걸러진다', () => {
+  assert.deepEqual(donePairs({ posts: [{ gu: '수원시', date: '2026-01-01' }, { gu: '중구', date: '2026-02-02' }] })
+    .map(d => d.gu), ['중구']);
 });

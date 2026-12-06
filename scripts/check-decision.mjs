@@ -10,7 +10,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 // 서버·Chrome 붙이기는 check-home.mjs 와 **같은 뼈대**를 씁니다 — 붙이는 방식을 한 곳에서 고치도록.
-import { serve, connect, ev, wait, CHROME } from './_browser.mjs';
+import { serve, connect, ev, wait, CHROME, A11Y_JS } from './_browser.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const PUB = path.join(ROOT, 'site', 'public');
@@ -224,6 +224,20 @@ async function main() {
       return JSON.stringify({ gu: v('gu'), name: v('name'), area: v('area') });
     })()`));
     void pick;
+
+    // ⑥ 읽을 수 있는가 (2026-12-06)
+    //
+    // 첫 화면에만 자가 있었고 여기엔 없었습니다. 손으로 재다가 **멀쩡한 화면을
+    // 미달 8곳으로 잘못 읽었습니다** — `.hero` 가 네이비 그라데이션인데 옛 자는
+    // `backgroundColor` 만 봐서 그걸 지나치고 밝은 본문 배경을 읽었습니다.
+    // 이제 첫 화면과 **같은 자**(A11Y_JS)를 씁니다.
+    {
+      const A = JSON.parse(await ev(send, A11Y_JS));
+      ok('모든 글자가 WCAG AA 명암비를 넘는다', A.n === 0, A.n ? `${A.n}곳 미달 — ${A.bad.join(' | ')}` : '미달 0곳');
+      ok('배경이 사진이라 못 잰 글자가 없다', A.unknown === 0, A.unknown ? `${A.unknown}곳은 재지 못했습니다` : '전부 쟀습니다');
+      ok('깨알 글씨가 없다 (12px 이상)', A.tiniest >= 12, `가장 작은 글씨 ${A.tiniest}px`);
+      ok('14px 미만 글자가 본문의 3분의 1을 넘지 않는다', A.smallPct <= 33, `14px 미만 ${A.smallPct}%`);
+    }
 
     const code = (() => {
       try {

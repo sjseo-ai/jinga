@@ -55,7 +55,10 @@
     "build:decision": "node scripts/build-decision.mjs",
     "check:decision": "node scripts/check-decision.mjs --headless",
     "check:home": "node scripts/check-home.mjs --headless",
-    "report": "node scripts/run-report.mjs"
+    "report": "node scripts/run-report.mjs",
+    "post:log": "node scripts/post-log.mjs",
+    "post:log:sync": "node scripts/post-log.mjs --sync",
+    "molit:scope": "node scripts/molit-scope.mjs"
   },
   "devDependencies": {
     "wrangler": "^4.0.0"

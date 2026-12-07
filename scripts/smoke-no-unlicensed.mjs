@@ -313,3 +313,29 @@ test('주간 작업이 짝짓기 결과를 저장한다', () => {
   assert.match(m, /includes\('--save'\)/,
     'match-trades 가 더는 --save 로 저장을 가르지 않습니다 — 위 단언을 손봐야 합니다');
 });
+
+/* ── 놓친 주를 따라잡는가 (2026-12-07) ──────────────────────────────────────
+   주간 작업은 월요일 08:30 한 번만 노리고 있었습니다. 그 순간을 놓치면
+   **일주일이 통째로 날아갑니다** — 2026-11-30 과 12-07 두 주를 그렇게 놓쳤고,
+   작업 스케줄러 기록 로그가 꺼져 있어 이유조차 남지 않았습니다.
+   이제 매일 돌되 맨 앞에서 「이번 주에 이미 나갔나」를 보고 바로 끝냅니다. */
+test('주간 작업이 이미 나간 주에는 바로 끝낸다', () => {
+  const b = fs.readFileSync(path.join(ROOT, 'scripts', 'weekly-report.bat'), 'utf8');
+  const live = b.split(/\r?\n/).filter(l => !/^\s*rem\b/i.test(l));
+  const at = name => live.findIndex(l => l.includes(name));
+
+  const due = at('weekly-due.mjs');
+  assert.ok(due >= 0, '맨 앞에서 이번 주에 이미 나갔는지 봐야 합니다');
+  // 자료를 갱신하기 **전에** 봐야 값이 듭니다 — 뒤에 두면 매일 전체 갱신이 돕니다
+  for (const step of ['refresh-trades.mjs', 'weekly-report.mjs', 'send-weekly-mail.mjs']) {
+    const i = at(step);
+    assert.ok(i < 0 || due < i, `${step} 보다 먼저 봐야 합니다`);
+  }
+  // 「나갔다」의 기준은 로그가 아니라 사람이 받았는지입니다
+  const g = fs.readFileSync(path.join(ROOT, 'scripts', 'weekly-due.mjs'), 'utf8');
+  assert.ok(g.includes('lastWeeklySentAt'),
+    '보고서를 만들었는지가 아니라 구독자가 받았는지로 판단해야 합니다');
+  // 구독자 목록을 못 읽을 때 조용히 건너뛰면 그 주가 통째로 날아갑니다
+  assert.match(g, /process\.exit\(0\)/,
+    '목록을 못 읽으면 안 보내는 쪽이 아니라 보내는 쪽으로 기울어야 합니다');
+});

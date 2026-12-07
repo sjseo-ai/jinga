@@ -26,6 +26,18 @@ if not exist reports mkdir reports
 set SKIP_DEPLOY=
 echo ===== %date% %time% >> reports\weekly-report.log
 
+rem ---- 0) 이번 주에 이미 나갔으면 여기서 끝냅니다 -----------------------------
+rem 이 작업은 **매일** 돕니다(2026-12-07 변경). 월요일 08:30 한 번만 노리면
+rem 그 순간을 놓치는 즉시 일주일이 통째로 날아갑니다 — 11-30, 12-07 두 주를 그렇게 놓쳤습니다.
+rem 기준은 로그가 아니라 **구독자 기록**(lastWeeklySentAt)입니다. 보고서를 만들었는지가 아니라
+rem 사람이 받았는지가 중요합니다. 이미 받았으면 2초 만에 끝나므로 매일 돌려도 쌉니다.
+node scripts\weekly-due.mjs >> reports\weekly-report.log 2>&1
+if errorlevel 1 (
+  echo ===== %date% %time% 건너뜀 ^(이번 주는 이미 나갔습니다^) >> reports\weekly-report.log
+  endlocal
+  exit /b 0
+)
+
 rem ---- 1) 자료 갱신 --------------------------------------------------------
 echo       [1/2] 실거래·전월세 최근 3개월 갱신 >> reports\weekly-report.log
 node scripts\refresh-trades.mjs >> reports\weekly-report.log 2>&1

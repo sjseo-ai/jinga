@@ -6,7 +6,7 @@
 import { waitUntil } from '@vercel/functions';
 import { blobStore } from './_blob.mjs';
 import { adminAuth } from './_auth.mjs';
-import { runJob, startJob, cronTick, jobSummary, JOB_PATH, LAST_FULL_PATH } from './_job.mjs';
+import { runJob, startJob, cronTick, jobSummary, weeklyPending, weekStartId, JOB_PATH, LAST_FULL_PATH } from './_job.mjs';
 
 const json = (body, status = 200) => new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' } });
 async function who(request, store) {
@@ -33,7 +33,12 @@ export async function GET(request) {
   const role = await who(request, store);
   if (!role) return json({ ok: false, error: 'unauthorized' }, 401);
   if (role === 'admin' && new URL(request.url).searchParams.get('status')) {
-    return json({ ok: true, job: jobSummary(await store.get(JOB_PATH)), lastFull: await store.get(LAST_FULL_PATH) });
+    // weekly.waiting — 이번 주 보고서를 아직 못 받은 확인된 구독자. 작업이 「완료」로 끝나도 메일이
+    // 거절당하면 0 이 아닙니다. 2026-11-23~12-07 두 주를 놓친 것을 못 본 이유가 이 숫자를
+    // 어디에도 보여 주지 않았기 때문이라, 관리자 화면 맨 위에 띄웁니다.
+    const weekId = weekStartId();
+    const weekly = { weekId, ...(await weeklyPending(store, weekId).catch(e => ({ error: String(e.message || e) }))) };
+    return json({ ok: true, job: jobSummary(await store.get(JOB_PATH)), lastFull: await store.get(LAST_FULL_PATH), weekly });
   }
   const origin = originOf(request);
   const tick = await cronTick(store, process.env, origin);

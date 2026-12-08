@@ -24,11 +24,12 @@
 
 | 어디 | 언제 | 무엇 | 지금 상태 |
 |---|---|---|---|
-| Vercel cron | 매일 23:30 UTC (한국 08:30) | `/api/weekly` — **월요일에 주간 작업 시작**, 그 밖의 날은 멈춘 작업 이어 가기·구독 메일 정리 | **KB 수집 단계는 2026-11-19 부터 꺼짐**(`JINGA_KB_BULK`) |
+| Vercel cron | 매일 01:00 UTC (한국 **10:00**) | `/api/weekly` — **월요일에 주간 작업 시작**, 그 밖의 날은 멈춘 작업 이어 가기·**못 받은 사람이 남은 주 다시 시도**·구독 메일 정리 | **KB 수집 단계는 2026-11-19 부터 꺼짐**(`JINGA_KB_BULK`) · 2026-12-08 08:30 → 10:00 으로 옮김(운영 PC 보다 뒤에 돌아야 같은 일을 두 번 하지 않음) |
 | Cloudflare | 30분·6시간 간격 | `jinga-korea-macro` 거시 지표 갱신 | 켜짐 (KB 무관) |
 | Cloudflare | 매시 7분 | `jinga-policy-proxy` 정책 뉴스 | 켜짐 (KB 무관) |
 | 내 PC 작업 스케줄러 | 화·금 17:00 | 「진가 블로그 연재 알림」 — 알림창만 | 켜짐 (KB 무관) |
-| 내 PC | 수동 | `scripts/weekly-report.bat`, `scripts/serial-refresh.bat` | 예약 없음 |
+| 내 PC 작업 스케줄러 | **매일 08:30** | 「진가 주간보고서」 — `scripts/weekly-report.bat`. 맨 앞에서 `weekly-due.mjs` 가 이번 주에 이미 나갔는지 보고 6초 만에 끝냅니다 | 켜짐 (2026-12-07 부터) |
+| 내 PC | 수동 | `scripts/serial-refresh.bat` | 예약 없음 |
 
 ## 2. 데이터는 어디에 쌓이는가
 

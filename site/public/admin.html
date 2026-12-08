@@ -368,21 +368,27 @@
 
   // ── 주간 보고서 서버 작업(api/weekly) ──
   const STAGE_LABEL = { plan:'구독자 조건 묶기', kb:'KB시세 조회', map:'지역 지도 집계', listing:'매물 호가·단지 정보', news:'지역 뉴스·시장 지표', render:'보고서 만들기', send:'메일 발송', done:'완료' };
-  function renderJob(job, lastFull){
+  function renderJob(job, lastFull, weekly){
     const box = $('jobBox');
     clearTimeout(jobTimer);
     // 운영 실행은 월요일에만 자동 시작 — 월요일이 지났는데 이번 주 기록이 없으면 알려 줌(직접 시작 가능)
     const missed = kstDayNow() !== 1 && (!lastFull || lastFull.id !== weekMondayId())
       ? `<div style="margin-bottom:8px;padding:8px 10px;border-radius:8px;background:#FFF6E5;color:#8A6100;font-size:13px">이번 주(${weekMondayId()} 월요일) 운영 실행 기록이 없습니다 — 아래 「운영 실행」으로 직접 보낼 수 있습니다.</div>`
       : '';
-    if(!job){ box.innerHTML = missed + '<span class="muted">아직 서버에서 실행한 작업이 없습니다. 「시험 실행」으로 확인해 보세요.</span>'; return; }
+    // 작업이 「완료」로 끝나도 메일이 거절당하면 아무도 못 받습니다 — 그 경우를 놓치지 않도록 맨 위에 띔
+    const waiting = weekly && Number(weekly.waiting) > 0
+      ? `<div style="margin-bottom:8px;padding:8px 10px;border-radius:8px;background:#FDECEC;color:var(--red);font-size:13px">이번 주(${esc(weekly.weekId || '')}) 보고서를 <b>아직 못 받은 구독자 ${weekly.waiting}명</b> / 확인된 ${weekly.confirmed}명 — 아래 「운영 실행」으로 다시 보낼 수 있습니다.</div>`
+      : weekly && Number(weekly.confirmed) > 0 && Number(weekly.waiting) === 0
+      ? `<div style="margin-bottom:8px;padding:8px 10px;border-radius:8px;background:#E8F7EE;color:#1B6B3A;font-size:13px">이번 주(${esc(weekly.weekId || '')}) 보고서는 구독자 ${weekly.confirmed}명 모두에게 나갔습니다.</div>`
+      : '';
+    if(!job){ box.innerHTML = waiting + missed + '<span class="muted">아직 서버에서 실행한 작업이 없습니다. 「시험 실행」으로 확인해 보세요.</span>'; return; }
     const running = !job.done && !job.failed;
     const state = job.failed ? '<span class="badge" style="background:#FDECEC;color:var(--red)">실패</span>'
       : job.done ? '<span class="badge b-ok">완료</span>' : '<span class="badge b-new">진행 중</span>';
     const kb = job.kb ? ` · KB ${job.kb.got.toLocaleString('ko-KR')}/${job.kb.total.toLocaleString('ko-KR')}개 단지` : '';
     const sent = job.sendState ? ` · 메일 ${job.sendState.sent}건 발송` : '';
     const reports = (job.reports || []).map(r => `<li><a href="/${esc(r.web)}" target="_blank" rel="noopener">${r.isDefault ? '기본 조건' : `구독자 ${r.subscribers}명`}</a> — ${esc(r.label)} · ${r.complexCount}곳 · 1위 ${esc(r.best1 || '없음')}</li>`).join('');
-    box.innerHTML = missed + `<div>${state} <b>${job.mode === 'test' ? '시험' : '운영'} ${esc(job.id)}</b> · ${esc(STAGE_LABEL[job.stage] || job.stage)}${kb}${sent}
+    box.innerHTML = waiting + missed + `<div>${state} <b>${job.mode === 'test' ? '시험' : '운영'} ${esc(job.id)}</b> · ${esc(STAGE_LABEL[job.stage] || job.stage)}${kb}${sent}
       <span class="muted">· 시작 ${fmt(job.startedAt)} · 갱신 ${fmt(job.updatedAt)} · 실행 ${job.invocations}회</span></div>
       ${job.error ? `<div style="color:var(--red);font-size:13px;margin-top:4px">${esc(job.error)}</div>` : ''}
       ${reports ? `<ul style="margin:8px 0 0;padding-left:18px;font-size:13px">${reports}</ul>` : ''}
@@ -565,7 +571,7 @@
   }
 
   async function loadJob(){
-    try{ const r = await weeklyApi(); renderJob(r.job, r.lastFull); }
+    try{ const r = await weeklyApi(); renderJob(r.job, r.lastFull, r.weekly); }
     catch(e){
       if(authLost(e)) return;
       $('jobBox').innerHTML = `<span class="muted">작업 상태를 불러오지 못했습니다: ${esc(e.message)}</span>`;

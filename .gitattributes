@@ -1,0 +1,21 @@
+# 줄끝 고정 — 이 PC 의 git 은 core.autocrlf=true 라, 받아 올 때 .mjs 의 줄끝이 CRLF 로 바뀝니다.
+# 그러면 scripts/build-decision.mjs 가 붙이는 머리말(LF)과 파일의 줄끝(CRLF)이 어긋나,
+# 「복사본이 원본과 같은가」를 바이트로 보는 scripts/smoke-decision.mjs 가 깨집니다.
+# (2026-12-08 실제로 PR #2 를 머지한 뒤 _report-compose.mjs 짝에서 터졌습니다.)
+*.mjs   text eol=lf
+*.json  text eol=lf
+*.html  text eol=lf
+*.css   text eol=lf
+*.md    text eol=lf
+
+# 윈도우 배치는 CRLF 로 둡니다
+*.bat   text eol=crlf
+*.cmd   text eol=crlf
+
+# 바이트 그대로 — 손대면 깨집니다
+*.xlsx  binary
+*.xlsm  binary
+*.zip   binary
+*.png   binary
+*.jpg   binary
+*.mid   binary

@@ -1,7 +1,9 @@
 // 서버 주간 작업(api/_job.mjs) 스모크 테스트 — 저장소는 메모리, KB·뉴스·시장 지표는 가짜 응답(네트워크·메일 발송 없음)
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { runJob, startJob, cronTick, weekStartId, JOB_PATH, LAST_FULL_PATH } from '../site/public/api/_job.mjs';
+import { readFile } from 'node:fs/promises';
+import { runJob, startJob, cronTick, newJob, weeklyPending, weekStartId, JOB_PATH, LAST_FULL_PATH } from '../site/public/api/_job.mjs';
+import { pending, weekStart } from './weekly-due.mjs';
 
 const ORIGIN = 'https://jinga.example';
 // KB 대량 수집은 2026-11-19부터 기본 꺼짐 — 예전 동작을 보는 테스트는 스위치를 켜고 부릅니다(_job.mjs KB_BULK_FLAG)
@@ -197,4 +199,88 @@ test('전수 수집이 꺼지면 보고서는 그대로 나가되 서울 전체�
   } finally {
     globalThis.fetch = realFetch;
   }
+});
+
+// 2026-12-08 — 크론이 「멈춘 것처럼」 보였던 두 가지
+test('매일 크론: 이미 나간 주는 건너뛰고, 못 받은 사람이 남은 주는 다시 시도', async () => {
+  const store = memStore();
+  const mon = new Date('2026-12-07T01:00:00Z');   // 월요일 10:00(한국)
+  const tue = new Date('2026-12-08T01:00:00Z');
+  const sat = new Date('2026-12-12T01:00:00Z');
+  const weekId = '2026-12-07';
+  const sub = (n, lastWeeklySentAt) => store.put(`subs/${n.repeat(32)}.json`,
+    { id: n.repeat(32), email: `${n}@x.co`, status: 'confirmed', token: 't', createdAt: '2026-09-01T00:00:00Z', confirmedAt: '2026-09-01T00:00:00Z', lastWeeklySentAt });
+
+  // ① 운영 PC가 월요일 아침에 먼저 보냈으면 서버 크론은 아무것도 하지 않음(KB를 다시 부르지 않도록)
+  await sub('a', '2026-12-07T00:00:00Z');
+  await sub('b', '2026-12-07T00:00:10Z');
+  const skipped = await cronTick(store, ON, ORIGIN, mon);
+  assert.equal(skipped.run, false, '이미 나간 주에는 같은 일을 다시 하지 않음');
+  assert.equal(skipped.alreadySent, weekId);
+  assert.equal(await store.get(JOB_PATH), null, '작업을 새로 만들지도 않음');
+
+  // ② 작업은 「완료」인데 메일이 거절당해 아무도 못 받은 주 — 보고서가 있으면 발송 단계만 다시
+  await sub('a', '2026-11-30T00:00:00Z');
+  await sub('b', null);
+  await store.put(LAST_FULL_PATH, { id: weekId, startedAt: '2026-12-07T00:00:00Z', done: true, failed: false, sent: 0 });
+  await store.put(JOB_PATH, { ...newJob(weekId, 'full', mon), done: true, stage: 'done' });
+  await store.put(`weekly/reports/${weekId}/groups.json`, { defaultKey: 'k', groups: {} });
+  const again = await cronTick(store, ON, ORIGIN, tue);
+  assert.equal(again.run, true, '완료로 끝났어도 못 받은 사람이 있으면 다시 시도');
+  assert.equal(again.retried, weekId);
+  assert.equal(again.from, 'send', '보고서가 이미 있으면 KB 조회 없이 발송 단계만');
+  assert.equal(again.waiting, 2);
+  assert.equal((await store.get(JOB_PATH)).stage, 'send');
+
+  // ③ 보고서가 없으면 처음부터 — 다만 KB를 4,000번 넘게 부르므로 한 주에 2번까지
+  await store.del(`weekly/reports/${weekId}/groups.json`);
+  for (const retries of [0, 1]) {
+    await store.put(LAST_FULL_PATH, { id: weekId, startedAt: '2026-12-07T00:00:00Z', done: false, failed: true, error: '메일 거절', retries });
+    await store.put(JOB_PATH, { ...newJob(weekId, 'full', mon), failed: true, stage: 'listing' });
+    const r = await cronTick(store, ON, ORIGIN, tue);
+    assert.equal(r.run, true, `실패한 주는 다시 시작(${retries}번째)`);
+    assert.equal(r.from, 'plan');
+    assert.equal((await store.get(LAST_FULL_PATH)).retries, retries + 1);
+  }
+  await store.put(LAST_FULL_PATH, { id: weekId, startedAt: '2026-12-07T00:00:00Z', done: false, failed: true, retries: 2 });
+  await store.put(JOB_PATH, { ...newJob(weekId, 'full', mon), failed: true, stage: 'listing' });
+  const stop = await cronTick(store, ON, ORIGIN, tue);
+  assert.equal(stop.run, false, '두 번 다시 해 보고도 안 되면 멈춤(관리자 화면에서 직접)');
+  assert.equal(stop.givenUp, weekId);
+
+  // ④ 주말에는 다시 시도하지 않음
+  assert.equal((await cronTick(store, ON, ORIGIN, sat)).run, false, '토요일에는 다시 시도하지 않음');
+});
+
+test('서버 크론과 운영 PC가 「나갔나」를 같은 기준으로 본다 · 크론 시각은 PC보다 뒤', async () => {
+  // 두 경로가 기준이 어긋나면 둘 다 보내거나(중복) 둘 다 건너뜁니다(한 주 날아감)
+  const store = memStore();
+  const now = new Date('2026-12-09T01:00:00Z');          // 수요일 10:00(한국)
+  const weekId = weekStartId(now);
+  const subs = [
+    { id: 'a'.repeat(32), email: 'a@x.co', status: 'confirmed', lastWeeklySentAt: '2026-12-07T00:00:00Z' },   // 이번 주 월요일 09:00
+    { id: 'b'.repeat(32), email: 'b@x.co', status: 'confirmed', lastWeeklySentAt: '2026-12-06T14:00:00Z' },   // 지난주 일요일 23:00 — 아직 못 받음
+    { id: 'c'.repeat(32), email: 'c@x.co', status: 'confirmed', lastWeeklySentAt: null },
+    { id: 'd'.repeat(32), email: 'd@x.co', status: 'pending', lastWeeklySentAt: null },                        // 확인 안 된 신청은 셈에서 빠짐
+  ];
+  for (const s of subs) await store.put(`subs/${s.id}.json`, { ...s, token: 't', createdAt: '2026-09-01T00:00:00Z' });
+
+  const server = await weeklyPending(store, weekId);
+  const pc = pending(subs, now);
+  assert.equal(server.confirmed, 3);
+  assert.equal(server.waiting, 2);
+  assert.equal(pc.length, server.waiting, '서버와 PC가 같은 사람 수를 셈');
+  assert.deepEqual(pc.map(s => s.email).sort(), ['b@x.co', 'c@x.co']);
+  assert.equal(weekStart(now).toISOString(), new Date(`${weekId}T00:00:00+09:00`).toISOString(), '주 시작도 같은 시각');
+
+  // 크론은 운영 PC(매일 08:30 한국)보다 **뒤**에 돌아야 PC가 먼저 보낼 기회를 가집니다.
+  // 같은 시각이면 2026-12-07 처럼 크론이 KB를 4,400번 부른 뒤 「발송 0건」으로 끝납니다.
+  const cfg = JSON.parse(await readFile(new URL('../site/public/vercel.json', import.meta.url), 'utf8'));
+  const cron = cfg.crons.find(c => c.path === '/api/weekly');
+  assert.ok(cron, 'vercel.json 에 /api/weekly 크론');
+  const [min, hourUtc] = cron.schedule.split(' ');
+  const hourKst = (Number(hourUtc) + 9) % 24;
+  assert.ok(hourKst > 8 || (hourKst === 8 && Number(min) > 30),
+    `크론이 한국시간 ${hourKst}시 ${min}분 — 운영 PC(08:30)보다 뒤여야 합니다`);
+  assert.ok(hourKst <= 12, `크론이 한국시간 ${hourKst}시 — 「월요일 아침 발송」 안내를 지키려면 오전 중`);
 });

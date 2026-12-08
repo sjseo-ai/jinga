@@ -26,6 +26,18 @@ if not exist reports mkdir reports
 set SKIP_DEPLOY=
 echo ===== %date% %time% >> reports\weekly-report.log
 
+rem ---- 0) 이번 주에 이미 나갔으면 여기서 끝냅니다 -----------------------------
+rem 이 작업은 **매일** 돕니다(2026-12-07 변경). 월요일 08:30 한 번만 노리면
+rem 그 순간을 놓치는 즉시 일주일이 통째로 날아갑니다 — 11-30, 12-07 두 주를 그렇게 놓쳤습니다.
+rem 기준은 로그가 아니라 **구독자 기록**(lastWeeklySentAt)입니다. 보고서를 만들었는지가 아니라
+rem 사람이 받았는지가 중요합니다. 이미 받았으면 2초 만에 끝나므로 매일 돌려도 쌉니다.
+node scripts\weekly-due.mjs >> reports\weekly-report.log 2>&1
+if errorlevel 1 (
+  echo ===== %date% %time% 건너뜀 ^(이번 주는 이미 나갔습니다^) >> reports\weekly-report.log
+  endlocal
+  exit /b 0
+)
+
 rem ---- 1) 자료 갱신 --------------------------------------------------------
 echo       [1/2] 실거래·전월세 최근 3개월 갱신 >> reports\weekly-report.log
 node scripts\refresh-trades.mjs >> reports\weekly-report.log 2>&1
@@ -37,7 +49,10 @@ rem ---- 2) 갱신된 자료로 다시 계산 ----------------------------------
 rem 순서가 중요합니다 — 짝짓기가 먼저여야 새로 들어온 단지가 추정 시세에 잡히고,
 rem 전세가율은 매매 추정가를 분모로 쓰므로 trade-prices 뒤에 와야 합니다.
 echo       [2/2] 짝짓기 → 추정 시세 → 전세가율 → /decision 색인 >> reports\weekly-report.log
-node scripts\match-trades.mjs >> reports\weekly-report.log 2>&1
+rem **--save 가 빠져 있었습니다**(2026-12-06 발견) — 짝짓기를 계산만 하고 저장하지 않아,
+rem 다음 단계가 묵은 data/trade-match.json 을 읽었습니다. 로그에는 매주 정상으로 보였습니다.
+rem 그 사이 새로 붙은 단지는 추정 시세에 한 번도 들어가지 못했습니다.
+node scripts\match-trades.mjs --save >> reports\weekly-report.log 2>&1
 if errorlevel 1 goto datafail
 node scripts\build-trade-prices.mjs >> reports\weekly-report.log 2>&1
 if errorlevel 1 goto datafail

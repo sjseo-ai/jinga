@@ -87,7 +87,8 @@
     background-size:26px 26px;
     color:#EAF1F8; border-bottom:1px solid #0A1622;
   }
-  .head-inner{display:flex; align-items:flex-end; justify-content:space-between; gap:20px; padding:26px 0 24px; flex-wrap:wrap}
+  /* 좌우는 .wrap 의 22px 을 그대로 — 가로를 0으로 적으면 폭 1280 미만에서 글이 화면 끝에 붙습니다 */
+  .head-inner{display:flex; align-items:flex-end; justify-content:space-between; gap:20px; padding:26px 22px 24px; flex-wrap:wrap}
   .brand{display:flex; align-items:center; gap:14px}
   .mark{
     width:42px; height:42px; flex:0 0 42px; border-radius:9px;
@@ -198,7 +199,8 @@
 
   /* ── 상세검색 ── */
   .search-sec{margin-top:40px}
-  .market-block{padding:30px 0 60px}
+  /* 여백은 뷰가 스스로 듭니다([data-pane].on) — 껍데기에 두면 뷰가 꺼져도 남아 빈 구멍이 됩니다 */
+  .market-block{padding:0}
   .filters{margin-top:16px; padding:22px 22px 8px}
   .fgrid{display:grid; grid-template-columns:repeat(2,1fr); gap:18px 28px}
   .field{display:flex; flex-direction:column; gap:9px}
@@ -909,7 +911,8 @@
     overflow-x:auto; -webkit-overflow-scrolling:touch;
   }
   .quicknav-inner{
-    display:flex; gap:4px; padding:10px 0; white-space:nowrap;
+    /* 좌우는 .wrap 의 22px 을 그대로 — 가로를 0으로 적으면 「← 처음」이 화면 끝에 붙습니다 */
+    display:flex; gap:4px; padding:10px 22px; white-space:nowrap;
   }
   .quicknav a{
     font-size:14.5px; font-weight:700; color:var(--muted); text-decoration:none;
@@ -1491,7 +1494,22 @@
   .hero-row .sub{ font-size:12.5px; color:var(--muted); }
   .hero-row .go{ margin-left:auto; font-size:12px; font-weight:700; color:var(--blue); white-space:nowrap; }
   .hero-row .go.plain{ color:var(--muted-2); font-weight:500; }
+  /* 오른쪽 값 묶음 — 추정 시세와 「어디로 가는지」를 두 줄로 */
+  .hero-row .hero-l{ min-width:0; flex:1; }
+  .hero-row .hero-r{ margin-left:auto; text-align:right; white-space:nowrap; display:flex;
+    flex-direction:column; align-items:flex-end; gap:2px; }
+  .hero-row .hero-r .go{ margin-left:0; }
+  .hero-row .amt{ font-size:14.5px; font-weight:800; color:var(--text); letter-spacing:-.01em;
+    font-variant-numeric:tabular-nums; }
+  .hero-row .amt.none{ font-size:12.5px; font-weight:600; color:var(--muted-2); }
+  @media (max-width:420px){
+    .hero-row .nm{ font-size:14.5px; }
+    .hero-row .sub{ font-size:12px; }
+    .hero-row .amt{ font-size:14px; }
+  }
   .hero-none{ padding:16px 14px; font-size:13.5px; color:var(--muted); }
+  .hero-foot{ padding:9px 14px 11px; font-size:12px; line-height:1.5; color:var(--muted-2);
+    background:var(--bg); border-top:1px solid var(--line); }
 
   .gd-stats{
     /* auto-fit 은 못 맞추면 조용히 접습니다 — 데스크톱에서 이 패널이 250px 라 2+1 이 됐습니다.
@@ -1708,10 +1726,16 @@
    너비를 읽고, 감춰진 칸에서 만들어진 그래프는 너비 0으로 그려져 열어도 깨져 있습니다.
    (이 화면은 이미 그 함정에 한 번 걸려 showMarketMap() 으로 다시 그리고 있습니다.)
    그래서 높이만 0으로 자르고 inert 로 키보드·스크린리더에서 뺍니다. */
-#view-realestate > main.wrap{padding:0}
 [data-pane].on{margin-top:26px; margin-bottom:34px}
 [data-pane]:not(.on){max-height:0; margin:0; padding-top:0; padding-bottom:0;
-  border-width:0; overflow:hidden}
+  border-width:0; overflow:hidden;
+  /* position:relative 가 **꼭** 필요합니다 — 안에 든 position:absolute 칸(스크린리더용
+     figcaption.visually-hidden 등)은 끼워 넣는 블록이 이 뷰가 아니면 overflow:hidden 을
+     빠져나가 **페이지를 늘립니다.** 실제로 477px 짜리 빈 꼬리가 생겼었습니다(2026-12-06).
+     켜지면 static 으로 돌아가므로 쌓임 순서에 영향이 없습니다. */
+  position:relative}
+/* 접힌 구역도 같은 이유로 */
+.fold:not(.open) .fold-body{position:relative}
 
 /* 첫 화면 입구 */
 .tiles{display:grid; gap:12px; grid-template-columns:repeat(auto-fit, minmax(230px, 1fr))}
@@ -1739,6 +1763,56 @@
 .quicknav a.on{background:var(--blue); color:#fff}
 .quicknav a.on:hover{background:var(--blue); color:#fff}
 .quicknav a.qn-home{font-weight:700}
+/* ── 최근 본 단지 (2026-12-06) ────────────────────────────────────────────
+   검색 → 본 단지 → 보고서를 잇는 고리. 이 기기에만 남고 서버로 가지 않습니다. */
+.recent{margin-top:22px}
+.recent-h{display:flex; align-items:baseline; gap:8px; margin-bottom:9px}
+.recent-h b{font-size:16px; letter-spacing:-.01em}
+.recent-h .n{font-size:13.5px; color:var(--muted-2)}
+.recent-h .wipe{margin-left:auto; font-size:13px; color:var(--muted-2); background:none;
+  border:0; cursor:pointer; padding:4px 6px; border-radius:7px; font-family:inherit}
+.recent-h .wipe:hover{background:var(--surface-2); color:var(--text)}
+.recent-list{display:grid; gap:7px}
+.recent-it{display:flex; align-items:center; gap:10px; background:var(--surface);
+  border:1px solid var(--line); border-radius:11px; padding:10px 12px}
+.recent-it.on{border-color:var(--blue); box-shadow:0 0 0 1px var(--blue) inset}
+.recent-it input{width:18px; height:18px; flex:none; accent-color:var(--blue); cursor:pointer}
+.recent-it .t{flex:1; min-width:0; cursor:pointer}
+.recent-it .nm{display:block; font-size:15px; font-weight:700; letter-spacing:-.01em}
+.recent-it .sb{display:block; font-size:13px; color:var(--muted-2); margin-top:2px;
+  overflow:hidden; text-overflow:ellipsis; white-space:nowrap}
+.recent-it .amt{font-size:14px; font-weight:800; white-space:nowrap; font-variant-numeric:tabular-nums}
+.recent-it .x{flex:none; width:26px; height:26px; border:0; background:none; cursor:pointer;
+  color:var(--muted-2); border-radius:50%; font-size:14px; line-height:1}
+.recent-it .x:hover{background:var(--surface-2); color:var(--text)}
+.recent-cta{display:flex; align-items:center; gap:10px; flex-wrap:wrap; margin-top:11px}
+.recent-cta button.go{background:var(--blue); color:#fff; border:0; border-radius:10px;
+  padding:11px 16px; font:700 15px/1 inherit; font-family:inherit; cursor:pointer}
+.recent-cta button.go[disabled]{background:var(--line-strong); cursor:default}
+.recent-cta .hint{font-size:13px; color:var(--muted-2); line-height:1.5}
+.hero-grp .wipe{float:right; font-weight:600; color:var(--muted-2); background:none; border:0;
+  cursor:pointer; font-size:12px; font-family:inherit; padding:0}
+/* ── 음성으로 찾기 (2026-12-06) ───────────────────────────────────────────
+   안 되는 브라우저에서는 hidden 으로 두고 아예 내보이지 않습니다. */
+/* 검색 단추와 **같은 방식**으로 넣습니다 — .hero-box 는 position:relative 이고
+   .hero-go 가 absolute 입니다. 흐름에 두면 칸이 좁을 때 아래 줄로 떨어집니다(실제로 그랬습니다). */
+.hero-mic{position:absolute; right:52px; top:6px; width:40px; height:40px;
+  border-radius:9px; border:1px solid var(--line);
+  background:var(--surface); color:var(--muted); cursor:pointer; font-size:17px; line-height:1;
+  display:grid; place-items:center; transition:.15s}
+/* 마이크가 보일 때만 글자 자리를 더 비웁니다. :has() 를 모르는 브라우저는
+   음성 인식도 없어 마이크가 숨어 있으므로, 좁은 쪽으로 떨어져도 맞습니다. */
+.hero-box:has(.hero-mic:not([hidden])) .hero-q{padding-right:98px}
+.hero-mic:hover{border-color:var(--blue); color:var(--blue)}
+.hero-mic:focus-visible{outline:2px solid var(--blue); outline-offset:2px}
+.hero-mic[hidden]{display:none}
+.hero-mic.on{background:var(--blue); border-color:var(--blue); color:#fff; animation:micPulse 1.3s ease-in-out infinite}
+@keyframes micPulse{0%,100%{box-shadow:0 0 0 0 rgba(30,95,204,.45)}50%{box-shadow:0 0 0 7px rgba(30,95,204,0)}}
+@media (prefers-reduced-motion:reduce){ .hero-mic.on{animation:none} }
+.hero-say{margin-top:9px; font-size:13.5px; color:var(--muted-2); line-height:1.5; min-height:1.2em}
+.hero-say b{color:var(--text)}
+.hero-say.warn{color:var(--warn, #9C4620)}
+@media (max-width:560px){ .hero-mic{right:50px; width:38px; height:38px; top:7px; font-size:16px} }
 </style>
 </head>
 <body>
@@ -1781,8 +1855,11 @@
       <input type="search" id="heroQ" class="hero-q" autocomplete="off" spellcheck="false"
         placeholder="예: 고덕그라시움 · 송파구 · 대치동" aria-label="단지·지역 통합검색"
         role="combobox" aria-expanded="false" aria-controls="heroRes" aria-autocomplete="list">
+      <button type="button" id="heroMic" class="hero-mic" hidden
+        aria-label="음성으로 찾기" title="눌러서 말하면 그 단지를 찾습니다">&#127908;</button>
       <button type="button" id="heroGo" class="hero-go" aria-label="검색">&#9906;</button>
     </div>
+    <p class="hero-say" id="heroSay" aria-live="polite"></p>
     <div class="hero-ex" id="heroEx">
       <button type="button" data-q="은마">은마</button>
       <button type="button" data-q="헬리오시티">헬리오시티</button>
@@ -1843,6 +1920,20 @@
   </nav>
   <p class="tiles-note">숫자는 모두 <b>국토교통부 실거래가</b>와 공개 자료에서 자동으로 받아옵니다 ·
     <a href="#" data-go="market">무엇을 어디서 받아오는지</a></p>
+
+  <!-- 최근 본 단지 — 기록이 있을 때만 나타납니다 (2026-12-06) -->
+  <section class="recent" id="recentBox" hidden aria-labelledby="recentTitle">
+    <div class="recent-h">
+      <b id="recentTitle">최근 본 단지</b>
+      <span class="n" id="recentN"></span>
+      <button type="button" class="wipe" id="recentWipe">기록 지우기</button>
+    </div>
+    <div class="recent-list" id="recentList"></div>
+    <div class="recent-cta">
+      <button type="button" class="go" id="recentToMail" disabled>고른 단지로 보고서 받기</button>
+      <span class="hint" id="recentHint"></span>
+    </div>
+  </section>
 </div>
 
 <main class="wrap">
@@ -3410,7 +3501,12 @@ window.jingaRentRatio = function(gu, dong){        // {ratio, cells} 또는 null
   function load(){
     if(IDX) return Promise.resolve(IDX);
     if(loading) return loading;
-    loading = fetch('search-index.json', { cache:'force-cache' })
+    /* `no-cache` 는 「받지 말라」가 아니라 **「쓰기 전에 서버에 물어보라」** 입니다.
+       색인은 주간 작업이 매주 다시 만듭니다(단지·보고서 코드·시세가 바뀝니다).
+       force-cache 로 두었더니 한 번 받은 브라우저가 **갱신돼도 옛 색인을 계속 썼습니다** —
+       라이브에서 「은마」가 "거래 없음"으로 나와 들켰습니다(2026-12-06).
+       바뀐 게 없으면 304 라 값이 거의 들지 않고, 다른 주간 파일들도 모두 이 방식입니다. */
+    loading = fetch('search-index.json', { cache:'no-cache' })
       .then(function(r){ return r.ok ? r.json() : null; })
       .then(function(j){
         if(!j || !j.rows) return null;
@@ -3441,12 +3537,27 @@ window.jingaRentRatio = function(gu, dong){        // {ratio, cells} 또는 null
   }
 
   var esc = function(v){ return String(v).replace(/[&<>"]/g, function(c){ return { '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;' }[c]; }); };
+  var lastCs = [];       // 방금 그린 단지 줄들 — 누를 때 어떤 단지였는지 되찾으려고
   var won = function(v){ return v == null ? '' : Number(v).toLocaleString('ko-KR') + '만원'; };
+
+  /* 사람이 부르는 이름과 공식 이름이 다를 때가 많습니다 —
+     「올림픽 선수촌」 ↔ 「올림픽선수기자촌아파트」. 앞글자가 맞아야 찾히는데 뒤가 다릅니다.
+     그래서 **못 찾았을 때만** 앞글자를 줄여 다시 찾습니다. 찾은 것이 있으면 손대지 않습니다. */
+  function findLoose(k){
+    if(k.length < 4) return [];
+    for(var cut = k.length - 1; cut >= 3; cut--){
+      var got = findComplex(k.slice(0, cut));
+      if(got.length) return got;
+    }
+    return [];
+  }
 
   function render(raw){
     var k = norm(raw);
     var html = '', n = 0;
     var cs = findComplex(k);
+    var loose = false;
+    if(!cs.length){ cs = findLoose(k); loose = cs.length > 0; }
     var rs0 = (window.jingaFindRegion ? window.jingaFindRegion(raw.replace(/\s+/g, '')) : []) || [];
     /* 「송파」·「대치동」처럼 **지역 이름과 딱 맞으면** 지역을 위로 올립니다 —
        그렇게 치는 사람은 대개 단지가 아니라 동네를 찾습니다. */
@@ -3468,14 +3579,24 @@ window.jingaRentRatio = function(gu, dong){        // {ratio, cells} 또는 null
     rows = rs0;
     if(regionFirst) html += regionBlock();
     if(cs.length){
-      html += '<div class="hero-grp">단지 ' + cs.length + '곳</div>';
-      cs.forEach(function(r){
+      html += '<div class="hero-grp">' + (loose ? '혹시 이건가요 — 비슷한 이름 ' : '단지 ') + cs.length + '곳</div>';
+      lastCs = cs;
+      cs.forEach(function(r, ci){
         var to = r[4] ? '/decision/?c=' + encodeURIComponent(r[4]) : (r[3] ? '/apt/' + r[3] + '/' : '');
         if(!to) return;
         n++;
-        html += '<button type="button" class="hero-row" role="option" data-to="' + esc(to) + '">'+
-          '<span><span class="nm">' + esc(r[0]) + '</span> <span class="sub">' + esc(r[1]) + ' ' + esc(r[2]) + '</span></span>'+
-          '<span class="go' + (r[4] ? '' : ' plain') + '">' + (r[4] ? '사업성 판단 →' : '단지 정보 →') + '</span></button>';
+        /* 뒤 5칸: [평당가, 추정시세, 면적㎡, 거래건수, 등급] — 거래가 있는 단지에만 붙습니다 */
+        var has = r.length > 5 && r[6] > 0;
+        var sub = esc(r[1]) + ' ' + esc(r[2]);
+        if(has) sub += ' · ' + r[7] + '㎡ · 최근 3개월 ' + r[8] + '건';
+        /* 추정값 하나만 크게 띄우면 확실해 보입니다 — 건수를 늘 곁에 둡니다 */
+        var amt = has
+          ? '<span class="amt">' + esc(typeof fmtEok === 'function' ? fmtEok(r[6]) : won(r[6])) + '</span>'
+          : '<span class="amt none">거래 없음</span>';
+        html += '<button type="button" class="hero-row" role="option" data-ci="' + ci + '" data-to="' + esc(to) + '">'+
+          '<span class="hero-l"><span class="nm">' + esc(r[0]) + '</span> <span class="sub">' + sub + '</span></span>'+
+          '<span class="hero-r">' + amt +
+          '<span class="go' + (r[4] ? '' : ' plain') + '">' + (r[4] ? '사업성 판단 →' : '단지 정보 →') + '</span></span></button>';
       });
     }
     if(!regionFirst) html += regionBlock();
@@ -3487,6 +3608,8 @@ window.jingaRentRatio = function(gu, dong){        // {ratio, cells} 또는 null
         '<span class="go">커뮤니티 →</span></button>';
       n++;
     }
+    if(n && cs.length && IDX) html += '<div class="hero-foot">금액은 <b>국토교통부 실거래가</b>로 계산한 추정값입니다 — '+
+      '매물 호가가 아닙니다. 거래가 적을수록 흔들립니다.' + (IDX.asOfYM ? ' 기준월 ' + String(IDX.asOfYM).slice(0,4) + '년 ' + Number(String(IDX.asOfYM).slice(4)) + '월.' : '') + '</div>';
     if(!n && IDX) html = '<div class="hero-none">찾는 것이 없습니다. 단지 이름 · 자치구 · 법정동으로 찾아보세요.</div>';
     if(!IDX && !rs0.length) html = '<div class="hero-none">불러오는 중…</div>';
     res.innerHTML = html;
@@ -3494,14 +3617,108 @@ window.jingaRentRatio = function(gu, dong){        // {ratio, cells} 또는 null
     q.setAttribute('aria-expanded', String(!res.hidden));
   }
 
+  /* 비어 있을 때는 **최근 본 단지**를 띄웁니다 — 네이버 최근검색과 같은 자리입니다 */
+  function renderRecentDrop(){
+    var list = window.jingaRecent.list();
+    if(!list.length){ res.hidden = true; res.innerHTML = ''; q.setAttribute('aria-expanded','false'); return; }
+    lastCs = [];
+    var h = '<div class="hero-grp">최근 본 단지 ' + list.length + '곳'
+      + '<button type="button" class="wipe">기록 지우기</button></div>';
+    list.slice(0, 6).forEach(function(x){
+      h += '<button type="button" class="hero-row" role="option" data-to="' + esc(x.to || '/') + '">'+
+        '<span class="hero-l"><span class="nm">' + esc(x.name) + '</span> <span class="sub">'+
+        esc(x.gu) + ' ' + esc(x.dong) + (x.m2 ? ' · ' + x.m2 + '㎡' : '') + '</span></span>'+
+        '<span class="hero-r">' + (x.amt ? '<span class="amt">' + esc(fmtEok(x.amt)) + '</span>' : '')+
+        '<span class="go">다시 보기 →</span></span></button>';
+    });
+    h += '<div class="hero-foot">최근 본 단지는 <b>이 기기에만</b> 남고 서버로 보내지 않습니다.</div>';
+    res.innerHTML = h;
+    res.hidden = false;
+    q.setAttribute('aria-expanded','true');
+  }
+
   function run(){
     var v = q.value;
-    if(!v.trim()){ res.hidden = true; res.innerHTML = ''; q.setAttribute('aria-expanded','false'); return; }
+    if(!v.trim()){ renderRecentDrop(); return; }
     render(v);
     load().then(function(){ if(q.value === v) render(v); });
   }
 
-  q.addEventListener('focus', load);
+  q.addEventListener('focus', function(){ load(); if(!q.value.trim()) renderRecentDrop(); });
+
+  /* ── 음성으로 찾기 ──────────────────────────────────────────────────────
+     브라우저의 음성 인식을 씁니다. **음성이 진가 서버로 가지 않습니다** —
+     다만 크롬·사파리는 인식을 **자기 서버**에서 하므로, 그 사실을 눌렀을 때 적어 둡니다.
+     안 되는 브라우저에서는 단추를 내보이지 않습니다(눌러도 안 되는 단추가 더 나쁩니다). */
+  (function(){
+    var mic = document.getElementById('heroMic'), say = document.getElementById('heroSay');
+    if(!mic) return;
+    var SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+    if(!SR) return;                                  // hidden 인 채로 둡니다
+    mic.hidden = false;
+
+    var rec = null, on = false, heard = '', told = false;
+    var tell = function(t, warn){ say.innerHTML = t; say.classList.toggle('warn', !!warn); };
+
+    function stop(){
+      on = false; mic.classList.remove('on');
+      mic.setAttribute('aria-label', '음성으로 찾기');
+      try{ if(rec) rec.stop(); }catch(e){}
+    }
+
+    mic.addEventListener('click', function(){
+      if(on){ stop(); return; }
+      try{ rec = new SR(); }catch(e){ tell('이 브라우저에서는 음성 인식을 쓸 수 없습니다.', true); return; }
+      rec.lang = 'ko-KR';
+      rec.interimResults = true;                     // 말하는 동안 글자가 보여야 안심이 됩니다
+      rec.maxAlternatives = 1;
+      rec.continuous = false;
+      heard = '';
+
+      rec.onstart = function(){
+        on = true; mic.classList.add('on');
+        mic.setAttribute('aria-label', '듣는 중 — 다시 누르면 멈춥니다');
+        // 처음 한 번만 길게 — 매번 같은 문장을 읽게 하지 않습니다
+        tell(told ? '듣고 있습니다…'
+          : '듣고 있습니다… <b>단지 이름</b>이나 <b>동네</b>를 말씀하세요.'
+            + ' <span style="opacity:.7">음성은 브라우저가 글자로 바꿉니다 — 진가 서버로 보내지 않습니다.</span>');
+        told = true;
+      };
+      rec.onresult = function(e){
+        var txt = '';
+        for(var i = e.resultIndex; i < e.results.length; i++) txt += e.results[i][0].transcript;
+        txt = txt.trim();
+        if(!txt) return;
+        heard = txt;
+        // **글자만** 보여 줍니다. 중간 결과마다 검색하면 결과가 계속 바뀌어 어지럽습니다.
+        q.value = txt;
+        tell('듣고 있습니다… <b>' + txt.replace(/[&<>]/g, '') + '</b>');
+      };
+      rec.onerror = function(e){
+        stop();
+        var why = {
+          'not-allowed': '마이크를 쓸 수 없습니다 — 주소창 옆에서 마이크를 허용해 주세요.',
+          'service-not-allowed': '브라우저가 음성 인식을 막았습니다.',
+          'no-speech': '소리가 들리지 않았습니다. 다시 눌러서 말씀해 보세요.',
+          'audio-capture': '마이크를 찾지 못했습니다.',
+          'network': '음성 인식 서버에 닿지 못했습니다.',
+        }[e.error] || ('음성 인식이 멈췄습니다 (' + e.error + ')');
+        tell(why, true);
+      };
+      rec.onend = function(){
+        stop();
+        if(!heard){ if(!say.classList.contains('warn')) tell(''); return; }
+        // 말이 끝났을 때 **한 번만** 찾습니다
+        clearTimeout(timer);
+        run();
+        // 결과가 떠도 포커스가 마이크에 있으면 키보드로 고를 수 없습니다 — 검색창으로 돌려줍니다
+        try{ q.focus(); q.setSelectionRange(q.value.length, q.value.length); }catch(e){}
+        tell('<b>' + heard.replace(/[&<>]/g, '') + '</b> 로 들었습니다 — 다르면 고쳐서 찾으세요.');
+      };
+      try{ rec.start(); }
+      catch(e){ stop(); tell('이미 듣고 있습니다. 잠시 뒤 다시 눌러 주세요.', true); }
+    });
+  })();
   q.addEventListener('input', function(){ clearTimeout(timer); timer = setTimeout(run, 120); });
   q.addEventListener('keydown', function(e){
     if(e.key === 'Enter'){ e.preventDefault(); clearTimeout(timer); run(); var f = res.querySelector('.hero-row'); if(f) f.click(); }
@@ -3515,8 +3732,19 @@ window.jingaRentRatio = function(gu, dong){        // {ratio, cells} 또는 null
   });
 
   res.addEventListener('click', function(e){
+    var wipe = e.target.closest('.wipe');
+    if(wipe){ window.jingaRecent.clear(); run(); q.focus(); return; }
     var row = e.target.closest('.hero-row'); if(!row) return;
-    if(row.dataset.to){ location.href = row.dataset.to; return; }
+    if(row.dataset.to){
+      // 누른 단지를 기억해 둡니다 — 돌아왔을 때 0에서 다시 시작하지 않게
+      var r = row.dataset.ci != null ? lastCs[Number(row.dataset.ci)] : null;
+      if(r) window.jingaRecent.add({
+        k: String(r[4] || r[3]), name: r[0], gu: r[1], dong: r[2],
+        slug: r[3] || 0, code: r[4] || 0,
+        m2: r.length > 5 ? r[7] : 0, amt: r.length > 5 ? r[6] : 0, to: row.dataset.to,
+      });
+      location.href = row.dataset.to; return;
+    }
     if(row.dataset.region != null && window.jingaGoRegion){
       window.jingaGoRegion(rows[Number(row.dataset.region)]);
       res.hidden = true; q.setAttribute('aria-expanded','false');
@@ -3610,6 +3838,31 @@ let KB_MOD = null, KB_CLIENT = null;
 // 모듈 주소에 버전을 붙여, 페이지와 모듈이 항상 같은 버전으로 짝지어지게 함(서비스워커·브라우저 캐시에 남은 옛 모듈 방지).
 // ★ jinga-kb.mjs · jinga-reco.mjs · jinga-port.mjs · jinga-map.mjs · jinga-trades.mjs · xlsx-lite.mjs 를 고치면 이 값을 올릴 것
 const APP_VERSION = '2026-10-11.1';
+
+/* ── 최근 본 단지 ──────────────────────────────────────────────────────────
+   **이 기기에만 남습니다.** 서버로 보내지 않고, 로그인도 없습니다.
+   그래서 기기를 바꾸면 따라가지 않습니다 — 그 점을 화면에 적어 둡니다.
+   저장이 막힌 브라우저(사생활 보호 모드 등)에서도 화면이 죽지 않게 전부 try 로 감쌉니다. */
+const RECENT_KEY = 'jinga:recent:v1';
+const RECENT_MAX = 12;
+window.jingaRecent = {
+  list(){
+    try{
+      const v = JSON.parse(localStorage.getItem(RECENT_KEY));
+      return Array.isArray(v) ? v.filter(x => x && x.k && x.name) : [];
+    }catch(e){ return []; }
+  },
+  save(v){ try{ localStorage.setItem(RECENT_KEY, JSON.stringify(v.slice(0, RECENT_MAX))); }catch(e){} },
+  add(rec){
+    if(!rec || !rec.k) return;
+    const now = this.list().filter(x => x.k !== rec.k);
+    now.unshift(Object.assign({ ts: Date.now() }, rec));
+    this.save(now);
+    if(window.jingaRenderRecent) window.jingaRenderRecent();
+  },
+  remove(k){ this.save(this.list().filter(x => x.k !== k)); if(window.jingaRenderRecent) window.jingaRenderRecent(); },
+  clear(){ try{ localStorage.removeItem(RECENT_KEY); }catch(e){} if(window.jingaRenderRecent) window.jingaRenderRecent(); },
+};
 const kbModule = () => (KB_MOD = KB_MOD || import(`./jinga-kb.mjs?v=${APP_VERSION}`));
 let MAP_MOD = null;
 const mapModule = () => (MAP_MOD = MAP_MOD || import(`./jinga-map.mjs?v=${APP_VERSION}`));
@@ -4867,6 +5120,20 @@ function initMailForm(){
   }else{
     setGus(['강동구']);
   }
+  /* 「최근 본 단지」에서 넘어올 때 — 사람이 같은 것을 두 번 입력하지 않게.
+     자치구는 서울만 받습니다(주간 보고서가 서울만 모읍니다). 무엇을 채웠는지 말로 적어 둡니다. */
+  window.jingaFillReport = (c, howMany)=>{
+    const seoulOnly = (c.gus || []).filter(g => SEARCH_AREAS.seoul.list.includes(g)).slice(0, SEARCH_GU_LIMIT);
+    if(seoulOnly.length) setGus(seoulOnly);
+    if(c.bMax){ setVal('m-budget-min', c.bMin); setVal('m-budget', c.bMax); }
+    if(c.aMax){ setVal('m-area', c.aMin); setVal('m-area-max', c.aMax); }
+    const dropped = (c.gus || []).length - seoulOnly.length;
+    status.textContent = `최근 본 단지 ${howMany || seoulOnly.length}곳에서 조건을 채웠습니다 — `
+      + `${seoulOnly.join(' · ')}${c.bMax ? ` · ${c.bMin}~${c.bMax}억` : ''}${c.aMax ? ` · ${c.aMin}~${c.aMax}㎡` : ''}.`
+      + (dropped ? ' 주간 보고서는 서울 자치구만 보내드려 그 밖은 빼고 채웠습니다.' : '')
+      + ' 바꾸고 싶으면 그대로 고치시면 됩니다.';
+  };
+
   el('mCopySearch').addEventListener('click', ()=>{
     const seoulOnly = SEARCH_PICKED.filter(g => SIDO_OF[g] === 'seoul');
     if(seoulOnly.length) setGus(seoulOnly);
@@ -7213,6 +7480,107 @@ setInterval(stampAsOf, 60*1000);   // 페이지를 오래 켜둬도 "기준 시�
     };  })();
 </script>
 <script>
+/* 최근 본 단지 — 첫 화면 목록과 「보고서 받기」 연결.
+   구독은 단지가 아니라 **조건**(자치구·예산·면적)으로 돌아갑니다. 그래서 고른 단지에서
+   조건을 뽑아 폼을 채우고 보고서 뷰로 데려갑니다 — 사람이 다시 입력하지 않게. */
+(function(){
+  var box = document.getElementById('recentBox');
+  if(!box) return;
+  var listEl = document.getElementById('recentList');
+  var nEl = document.getElementById('recentN');
+  var btn = document.getElementById('recentToMail');
+  var hint = document.getElementById('recentHint');
+  var picked = {};        // k → true
+
+  function esc(v){ return String(v).replace(/[&<>"]/g, function(c){
+    return { '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;' }[c]; }); }
+
+  window.jingaRenderRecent = function(){
+    var list = window.jingaRecent.list();
+    box.hidden = !list.length;
+    if(!list.length){ picked = {}; return; }
+    nEl.textContent = list.length + '곳 · 이 기기에만 남습니다';
+    listEl.innerHTML = list.map(function(x){
+      var on = picked[x.k] ? ' on' : '';
+      return '<div class="recent-it' + on + '" data-k="' + esc(x.k) + '">'+
+        '<input type="checkbox" aria-label="' + esc(x.name) + ' 고르기"' + (picked[x.k] ? ' checked' : '') + '>'+
+        '<span class="t" role="link" tabindex="0">'+
+          '<span class="nm">' + esc(x.name) + '</span>'+
+          '<span class="sb">' + esc(x.gu) + ' ' + esc(x.dong) + (x.m2 ? ' · ' + x.m2 + '㎡' : '') + '</span>'+
+        '</span>'+
+        (x.amt ? '<span class="amt">' + esc(fmtEok(x.amt)) + '</span>' : '')+
+        '<button type="button" class="x" aria-label="' + esc(x.name) + ' 기록에서 빼기">&times;</button>'+
+      '</div>';
+    }).join('');
+    sync();
+  };
+
+  function sync(){
+    var list = window.jingaRecent.list();
+    var on = list.filter(function(x){ return picked[x.k]; });
+    btn.disabled = !on.length;
+    if(!on.length){ hint.textContent = '단지를 고르면 그 조건으로 신청서를 채워 드립니다.'; return; }
+    var c = criteria(on);
+    hint.textContent = c.gus.join(' · ') + ' · ' + c.bMin + '~' + c.bMax + '억 · '
+      + c.aMin + '~' + c.aMax + '㎡ 로 채웁니다';
+  }
+
+  /* 고른 단지 → 구독 조건.
+     **딱 맞춰 자르지 않고 ±10% 로 넓힙니다.** 한 곳만 고르면 범위가 한 점이 되어
+     (「41.5~42억 · 100~100㎡」) 보고서에 그 단지 말고는 아무것도 안 걸립니다.
+     보고서는 「비슷한 것들을 보여 주는」 물건이므로 비슷한 폭이 있어야 쓸모가 있습니다. */
+  function criteria(on){
+    var gus = [], seen = {};
+    on.forEach(function(x){ if(x.gu && !seen[x.gu]){ seen[x.gu] = 1; gus.push(x.gu); } });
+    var amts = on.map(function(x){ return x.amt; }).filter(function(v){ return v > 0; });
+    var m2s = on.map(function(x){ return x.m2; }).filter(function(v){ return v > 0; });
+    var lo = function(a){ return Math.min.apply(null, a); };
+    var hi = function(a){ return Math.max.apply(null, a); };
+    return {
+      gus: gus.slice(0, 5),
+      // 억 단위로 0.5 씩 끊어 바깥쪽으로
+      bMin: amts.length ? Math.max(0.5, Math.floor(lo(amts) * 0.9 / 10000 * 2) / 2) : 0,
+      bMax: amts.length ? Math.ceil(hi(amts) * 1.1 / 10000 * 2) / 2 : 0,
+      aMin: m2s.length ? Math.max(10, Math.floor(lo(m2s) * 0.9)) : 0,
+      aMax: m2s.length ? Math.ceil(hi(m2s) * 1.1) : 0,
+    };
+  }
+
+  listEl.addEventListener('click', function(e){
+    var it = e.target.closest('.recent-it'); if(!it) return;
+    var k = it.dataset.k;
+    if(e.target.closest('.x')){ delete picked[k]; window.jingaRecent.remove(k); return; }
+    if(e.target.closest('.t')){
+      var rec = window.jingaRecent.list().filter(function(x){ return x.k === k; })[0];
+      if(rec && rec.to) location.href = rec.to;
+      return;
+    }
+    // 체크박스를 직접 눌렀든 줄을 눌렀든 같은 뜻으로 받습니다
+    var cb = it.querySelector('input');
+    if(e.target !== cb) cb.checked = !cb.checked;
+    if(cb.checked) picked[k] = true; else delete picked[k];
+    it.classList.toggle('on', cb.checked);
+    sync();
+  });
+  listEl.addEventListener('keydown', function(e){
+    if(e.key !== 'Enter' && e.key !== ' ') return;
+    var t = e.target.closest('.t'); if(!t) return;
+    e.preventDefault(); t.click();
+  });
+  document.getElementById('recentWipe').addEventListener('click', function(){
+    picked = {}; window.jingaRecent.clear();
+  });
+  btn.addEventListener('click', function(){
+    var on = window.jingaRecent.list().filter(function(x){ return picked[x.k]; });
+    if(!on.length) return;
+    var c = criteria(on);
+    if(window.jingaFillReport) window.jingaFillReport(c, on.length);
+    if(window.jingaGoPane) window.jingaGoPane('mail');
+  });
+
+  window.jingaRenderRecent();
+})();
+
 /* 하위 뷰 라우터 — 첫 화면(home)과 주제별 뷰 사이를 오갑니다.
 
    접기로 20.6장을 6.7장까지 줄였지만 여전히 **한 화면에 모든 주제가 쌓여** 있었습니다.

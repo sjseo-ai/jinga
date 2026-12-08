@@ -345,6 +345,135 @@ async function main() {
       return 1;
     })()`);
 
+    // 검색 결과가 **기본정보에서 끝나지 않아야** 합니다 (2026-12-06)
+    //
+    // 이름·자치구·법정동만 보여 주면 값을 보려고 또 눌러 들어가야 합니다.
+    // 실거래 추정 시세는 국토교통부 파생이라 공개에 제한이 없습니다 — KB 호가는 **쓸 수 없습니다**.
+    // 그래서 함께 잡습니다: ㉮ 값이 보이는가 ㉯ 그 값이 「호가가 아니다」라고 적혀 있는가.
+    const priced = JSON.parse(await ev(send, `(() => {
+      const q = document.getElementById('heroQ');
+      q.focus(); q.value = '은마';
+      q.dispatchEvent(new Event('input', { bubbles: true }));
+      return new Promise(done => setTimeout(() => {
+        const res = document.getElementById('heroRes');
+        const row = res && res.querySelector('.hero-row[data-to]');
+        const t = row ? row.textContent.replace(/\\s+/g, ' ').trim() : '';
+        done(JSON.stringify({
+          amt: row && row.querySelector('.amt') ? row.querySelector('.amt').textContent.trim() : '',
+          area: /\\d+㎡/.test(t), n: /최근 3개월 \\d+건/.test(t),
+          foot: (res && res.querySelector('.hero-foot') ? res.querySelector('.hero-foot').textContent : '').replace(/\\s+/g, ' '),
+        }));
+      }, 1800));
+    })()`));
+    ok('검색 결과에 추정 시세가 보인다', /억|만/.test(priced.amt), `「은마」 → ${priced.amt || '(없음)'}`);
+    ok('무슨 면적의 값인지, 거래가 몇 건인지 함께 적는다', priced.area && priced.n,
+      `면적 ${priced.area ? 'O' : 'X'} · 거래건수 ${priced.n ? 'O' : 'X'}`);
+    // 추정값을 호가로 읽으면 사람이 손해를 봅니다 — 반드시 적혀 있어야 합니다
+    ok('호가가 아니라 실거래 추정이라고 적는다',
+      /실거래/.test(priced.foot) && /호가가 아닙니다/.test(priced.foot),
+      priced.foot.slice(0, 54) || '(없음)');
+    await ev(send, `(() => { const q = document.getElementById('heroQ'); q.value = ''; q.blur();
+      const r = document.getElementById('heroRes'); if (r) r.hidden = true; return 1; })()`);
+
+    // ⑤-6 검색 → 본 단지 → 보고서 (2026-12-06)
+    //
+    // 세 기능이 따로 놀고 있었습니다: 검색하면 눌러 들어가고 끝, 돌아오면 0에서 다시 시작,
+    // 보고서 구독은 방금 본 단지와 아무 관계 없는 조건을 손으로 적어야 했습니다.
+    //
+    // 기록은 **이 기기에만** 둡니다(로그인 없음). 그래서 두 가지를 함께 잡습니다:
+    //  ㉮ 고리가 실제로 이어지는가 — 기록 → 목록 → 조건 → 보고서 화면
+    //  ㉯ 기기에만 남는다는 것을 **적어 두었는가**, 그리고 **지울 수 있는가**
+    const link = JSON.parse(await ev(send, `(() => {
+      window.jingaRecent.clear();
+      const hiddenAtFirst = document.getElementById('recentBox').hidden;
+      window.jingaRecent.add({ k:'A13583507', name:'은마', gu:'강남구', dong:'대치동',
+        slug:'186-은마', code:'A13583507', m2:84, amt:335029, to:'/decision/?c=A13583507' });
+      window.jingaRecent.add({ k:'A10025850', name:'헬리오시티', gu:'송파구', dong:'가락동',
+        slug:'32148-헬리오시티', code:'A10025850', m2:100, amt:417146, to:'/decision/?c=A10025850' });
+      const box = document.getElementById('recentBox');
+      const items = box.querySelectorAll('.recent-it').length;
+      const note = (document.getElementById('recentN') || {}).textContent || '';
+      const lockedBefore = document.getElementById('recentToMail').disabled;
+
+      // 검색창을 비우고 누르면 최근 본 단지가 떠야 합니다
+      const q = document.getElementById('heroQ');
+      q.value = ''; q.dispatchEvent(new Event('focus'));
+      const drop = (document.querySelector('#heroRes .hero-grp') || {}).textContent || '';
+      document.getElementById('heroRes').hidden = true;
+
+      // 둘 다 골라 보고서로
+      box.querySelectorAll('.recent-it input').forEach(cb => cb.click());
+      document.getElementById('recentToMail').click();
+      const gus = [...document.querySelectorAll('#m-gu .chip.on')].map(c => c.dataset.v);
+      const v = id => Number((document.getElementById(id) || {}).value) || 0;
+      const pane = [...new Set([...document.querySelectorAll('[data-pane].on')].map(e => e.dataset.pane))];
+
+      // 되돌려 놓습니다 — 뒤 점검이 처음 상태를 봅니다
+      window.jingaRecent.clear();
+      if (window.jingaGoPane) window.jingaGoPane('home', { scroll:false });
+      return JSON.stringify({ hiddenAtFirst, items, note, lockedBefore, drop, gus, pane,
+        bMin: v('m-budget-min'), bMax: v('m-budget'), aMin: v('m-area'), aMax: v('m-area-max'),
+        wiped: document.getElementById('recentBox').hidden });
+    })()`));
+    ok('기록이 없으면 첫 화면이 깨끗하다', link.hiddenAtFirst === true, '자리를 차지하지 않습니다');
+    ok('본 단지가 첫 화면에 쌓인다', link.items === 2, `${link.items}곳`);
+    ok('검색창을 비우면 최근 본 단지가 뜬다', /최근 본 단지/.test(link.drop), link.drop.trim().slice(0, 22));
+    ok('고르기 전에는 보고서 단추가 잠겨 있다', link.lockedBefore === true);
+    // 이게 끊기면 세 기능이 다시 따로 놉니다
+    ok('고른 단지의 자치구가 보고서에 채워진다',
+      link.gus.includes('강남구') && link.gus.includes('송파구'), link.gus.join(' · ') || '(없음)');
+    // 딱 맞춰 자르면 보고서에 그 단지 말고 아무것도 안 걸립니다
+    ok('예산·면적이 한 점이 아니라 범위로 채워진다',
+      link.bMax > link.bMin && link.aMax > link.aMin,
+      `${link.bMin}~${link.bMax}억 · ${link.aMin}~${link.aMax}㎡`);
+    ok('보고서 화면까지 데려간다', link.pane.join(',') === 'mail', link.pane.join(',') || '(없음)');
+    // 로그인이 없으므로 기기에 남습니다 — 그 사실과 지우는 길이 함께 있어야 합니다
+    ok('이 기기에만 남는다고 적는다', /이 기기에만/.test(link.note), link.note);
+    ok('기록을 지울 수 있다', link.wiped === true);
+
+    // ⑤-7 음성으로 찾기 (2026-12-06)
+    //
+    // 브라우저 안에서 인식기를 **흉내 낼 수 없습니다** — 헤드리스 크롬에 진짜
+    // webkitSpeechRecognition 이 있고 그 속성은 덮어쓸 수 없습니다(처음 판이 그래서
+    // 거짓 실패를 냈습니다). 그래서 여기서는 **브라우저가 보여 줄 수 있는 것**만 봅니다.
+    // 한국어·중간 결과·안 되는 브라우저에서 숨김은 smoke-pages 의 소스 계약이 봅니다.
+    const mic = JSON.parse(await ev(send, `(() => {
+      const m = document.getElementById('heroMic');
+      const can = !!(window.SpeechRecognition || window.webkitSpeechRecognition);
+      const box = document.querySelector('.hero-box');
+      return JSON.stringify({
+        there: !!m, hidden: m ? m.hidden : null, can,
+        inBox: !!(m && box && box.contains(m)),
+        label: m ? (m.getAttribute('aria-label') || '') : '',
+        say: !!document.getElementById('heroSay'),
+      });
+    })()`));
+    ok('검색창에 음성 단추가 붙어 있다', mic.there && mic.inBox, mic.there ? '#heroMic' : '없습니다');
+    // 되는 브라우저에서는 보여야 하고, 안 되는 브라우저에서는 숨어 있어야 합니다
+    ok('음성 인식이 되는 브라우저에서만 보인다', mic.can ? mic.hidden === false : mic.hidden === true,
+      `인식 ${mic.can ? '가능' : '불가'} · 단추 ${mic.hidden ? '숨김' : '보임'}`);
+    ok('무엇을 하는 단추인지 읽어 줄 수 있다', /음성|듣는/.test(mic.label), mic.label || '(이름 없음)');
+    ok('들은 말을 적을 자리가 있다', mic.say === true, '#heroSay');
+
+    // 사람이 부르는 이름과 공식 이름이 다를 때가 많습니다 —
+    // 「올림픽 선수촌」의 공식 이름은 「올림픽선수기자촌아파트」 입니다.
+    // 받아쓰기가 그렇게 내놓으면 앞글자 맞추기로는 못 찾으므로, **줄여서 다시** 찾습니다.
+    const loose = JSON.parse(await ev(send, `(() => new Promise(done => {
+      const q = document.getElementById('heroQ');
+      q.focus(); q.value = '올림픽 선수촌';
+      q.dispatchEvent(new Event('input', { bubbles: true }));
+      setTimeout(() => {
+        const res = document.getElementById('heroRes');
+        const grp = res ? (res.querySelector('.hero-grp') || {}).textContent || '' : '';
+        const row = res ? res.querySelector('.hero-row[data-to]') : null;
+        q.value = ''; q.blur(); if (res) { res.hidden = true; res.innerHTML = ''; }
+        done(JSON.stringify({ grp, first: row ? row.textContent.replace(/s+/g, ' ').trim().slice(0, 30) : '' }));
+      }, 1800);
+    }))()`));
+    ok('부르는 이름이 달라도 줄여서 찾아 준다', /선수기자촌/.test(loose.first),
+      `「올림픽 선수촌」 → ${loose.first || '(못 찾음)'}`);
+    ok('줄여서 찾은 것은 그렇다고 적는다', /혹시 이건가요/.test(loose.grp), loose.grp.trim().slice(0, 26));
+
     // ⑤-3 접는 구역 (2026-12-06)
     //
     // 첫 화면이 휴대전화에서 **20.6장(17,354px)** 이었습니다. 긴 읽을거리 6개를 접었습니다.
@@ -389,6 +518,52 @@ async function main() {
         + '/' + (fold ? (fold.classList.contains('open') ? '접기펴짐' : '접기닫힘') : '접기없음');
     })()`);
     ok('하위 뷰 안의 접힌 구역까지 한 번에 펴진다', revealed === '뷰켜짐/접기펴짐', `#flow-sec → ${revealed}`);
+
+    // ⑤-5 눈으로만 보이던 것 (2026-12-06)
+    //
+    // 아래 둘은 **화면을 찍어 보고서야** 찾았습니다. 그때까지 점검은 전부 통과였습니다.
+    // **첫 화면을 재야 합니다** — 앞 점검들이 다른 뷰로 옮겨 놓고 접기를 펴 둔 상태입니다.
+    //    (이 실수를 이미 두 번 했습니다. 재기 전에 처음 상태로 되돌립니다.)
+    await ev(send, `(() => {
+      if (window.jingaGoPane) window.jingaGoPane('home', { scroll: false });
+      document.querySelectorAll('.fold.open').forEach(f => f.querySelector('.fold-bar').click());
+      return 1;
+    })()`);
+    const look = JSON.parse(await ev(send, `(() => {
+      const w = document.documentElement.clientWidth;
+      const H = document.documentElement.scrollHeight;
+      const bodyBot = Math.round(document.body.getBoundingClientRect().bottom + scrollY);
+
+      // 잘린 칸은 빼고, 실제로 보이는 글자만 봅니다
+      const clipped = el => {
+        for (let n = el; n && n !== document.documentElement; n = n.parentElement) {
+          const cs = getComputedStyle(n);
+          if (cs.overflow !== 'visible' && parseFloat(cs.maxHeight) === 0) return true;
+          if (n.hasAttribute && n.hasAttribute('inert')) return true;
+        }
+        return false;
+      };
+      const edge = [];
+      document.querySelectorAll('body *').forEach(e => {
+        const cs = getComputedStyle(e);
+        if (cs.display === 'none' || cs.visibility === 'hidden') return;
+        if (clipped(e)) return;
+        const own = [...e.childNodes].filter(n => n.nodeType === 3 && n.textContent.trim()).join('');
+        if (!own || own.length < 2) return;
+        const r = e.getBoundingClientRect();
+        if (r.height < 4 || r.width < 4) return;
+        if (r.left >= 8 && r.right <= w - 8) return;
+        edge.push(Math.round(r.left) + '~' + Math.round(r.right) + ' "' +
+          e.textContent.replace(/\s+/g, ' ').trim().slice(0, 18) + '"');
+      });
+      return JSON.stringify({ tail: H - bodyBot, H, bodyBot, edge: edge.slice(0, 5), edgeN: edge.length });
+    })()`));
+    // 눈에는 「아래가 휑하게 빈」 화면으로 보입니다
+    ok('첫 화면에 빈 꼬리가 없다', look.tail <= 60,
+      `글은 ${look.bodyBot}px 에서 끝나는데 페이지는 ${look.H}px (빈 꼬리 ${look.tail}px)`);
+    // 안 넘치는 것과 여백이 있는 것은 다릅니다 — 「넘침 0px」은 이걸 통과시켰습니다
+    ok('글자가 화면 끝에 붙지 않는다', look.edgeN === 0,
+      look.edgeN ? `${look.edgeN}곳 — ${look.edge.join(' | ')}` : '좌우 여백 있음');
 
     // ⑥ 숫자 사고 · 콘솔
     const bad = /NaN|undefined원|Infinity/.test(panelAll);

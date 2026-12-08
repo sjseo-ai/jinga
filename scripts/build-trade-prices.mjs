@@ -16,6 +16,8 @@ import { buildIndex, buildFloorIndex, estimate } from './_avm.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const OUT = path.join(ROOT, 'site', 'public', 'trade-price-seoul.json');
+const RECENT_OUT = path.join(ROOT, 'site', 'public', 'trade-recent-seoul.json');
+const RECENT_KEEP = 6;   // 단지마다 최근 몇 건 — 파일 크기와 쓸모의 타협점
 
 /**
  * 그 단지에서 많이 거래된 면적대.
@@ -77,6 +79,21 @@ export function guPrices(trades, asOfYM, { months = 3, minGu = 30, minDong = 10 
   return { months, from: cut, seoul: all.length ? { perPyeong: med(all), n: all.length } : null, gu: out };
 }
 
+/** 단지의 최근 체결 몇 건 — [날짜(YYYYMMDD), 전용㎡, 층, 금액(만원), 직거래?1:0] */
+export function recentOf(list, keep = RECENT_KEEP) {
+  return (list || [])
+    .filter(t => t && t.date && t.amount > 0)
+    .sort((a, b) => String(b.date).localeCompare(String(a.date)))
+    .slice(0, keep)
+    .map(t => [
+      Number(String(t.date).replace(/-/g, '')),
+      Math.round(t.area * 10) / 10,
+      t.floor == null ? 0 : t.floor,
+      t.amount,
+      /직/.test(t.kind || '') ? 1 : 0,
+    ]);
+}
+
 export function build({ trades, pairs, asOfYM }) {
   const index = buildIndex(trades);
   const floors = buildFloorIndex(trades);  // 층 보정 — 비교 거래를 중층 기준으로 맞춥니다(v3)
@@ -88,6 +105,7 @@ export function build({ trades, pairs, asOfYM }) {
   // 바꾸면서 KB 목록에 없는 단지도 들어오게 됐습니다 — 그 단지에는 KB id 가 아예 없습니다.
   // 단지 페이지(build-pages.mjs)는 아직 KB 목록으로 도니까, KB id → kaptCode 표를 함께 냅니다.
   const byKbId = {};
+  const recent = {};          // 단지별 최근 체결 — 「매물현황」 자리를 licensed 자료로 채웁니다
   for (const [seq, kaptCode, kbId] of pairs) {
     const c = complexes.get(seq);
     if (!c || !kaptCode) continue;
@@ -96,6 +114,7 @@ export function build({ trades, pairs, asOfYM }) {
     areas += cells.length;
     priced += cells.filter(x => x.amount).length;
     byId[kaptCode] = { seq, kaptCode, kbId: kbId || null, areas: cells.sort((a, b) => a.area - b.area) };
+    recent[kaptCode] = recentOf(c.trades);
     if (kbId) byKbId[String(kbId)] = kaptCode;
   }
   return {
@@ -108,6 +127,23 @@ export function build({ trades, pairs, asOfYM }) {
     keyedBy: 'kaptCode',          // 이 파일의 byComplex 열쇠가 무엇인지 — 읽는 쪽이 짐작하지 않도록
     byComplex: byId,
     byKbId,                       // KB id → kaptCode (단지 페이지용)
+    recent,                       // 단지별 최근 체결(별도 파일로 떼어 냅니다 — 아래 main)
+  };
+}
+
+/** 최근 체결만 따로 — /decision 이 단지를 고른 뒤에만 받습니다(첫 그림에 받지 않게) */
+export function recentShape(recent, asOfYM) {
+  const n = Object.values(recent).reduce((x, v) => x + v.length, 0);
+  return {
+    generatedAt: new Date().toISOString(),
+    asOfYM,
+    source: '국토교통부 아파트 매매 실거래가(공공데이터포털 15126468, 이용허락범위 제한 없음) — '
+      + '**실제로 체결된 거래**입니다. 매물 호가가 아닙니다.',
+    note: 'kaptCode → [[날짜(YYYYMMDD), 전용㎡, 층, 금액(만원), 직거래?1:0], …] 최근 순. '
+      + `단지마다 최대 ${RECENT_KEEP}건`,
+    keyedBy: 'kaptCode',
+    counts: { complexes: Object.keys(recent).length, trades: n },
+    byComplex: recent,
   };
 }
 
@@ -149,6 +185,10 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
   fs.writeFileSync(OUT, JSON.stringify(data));
   const GU_OUT = path.join(ROOT, 'site', 'public', 'trade-gu-seoul.json');
   fs.writeFileSync(GU_OUT, JSON.stringify(appShape(data.region, data.asOfYM)));
+  const rec = recentShape(data.recent, data.asOfYM);
+  fs.writeFileSync(RECENT_OUT, JSON.stringify(rec));
+  console.log(`site/public/trade-recent-seoul.json — 단지 ${rec.counts.complexes.toLocaleString('ko-KR')}곳 · 거래 ${rec.counts.trades.toLocaleString('ko-KR')}건`
+    + ` · ${Math.round(fs.statSync(RECENT_OUT).size / 1024)}KB`);
   console.log(`site/public/trade-price-seoul.json — 단지 ${data.counts.complexes.toLocaleString('ko-KR')}곳 ·`
     + ` 면적 ${data.counts.areas.toLocaleString('ko-KR')}개 중 대표값 ${data.counts.priced.toLocaleString('ko-KR')}개`
     + ` · 자치구 ${Object.keys(data.region.gu).length}곳 · 기준 ${data.asOfYM} · ${(fs.statSync(OUT).size / 1024).toFixed(0)}KB`);

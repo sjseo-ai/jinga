@@ -494,8 +494,8 @@ API 는 종전 전세의 월세를 **빈 값**으로 보냅니다 — `0` 으로
 ## 브라우저 점검
 
 ```
-npm run check:home       첫 화면 50건   (scripts/check-home.mjs · --live 로 라이브도)
-npm run check:decision   /decision 41건 (scripts/check-decision.mjs · --live 로 라이브도)
+npm run check:home       첫 화면 68건   (scripts/check-home.mjs · --live 로 라이브도)
+npm run check:decision   /decision 44건 (scripts/check-decision.mjs · --live 로 라이브도)
 ```
 
 둘은 `scripts/_browser.mjs` 라는 같은 뼈대(임시 서버 + headless Chrome)를 씁니다.

@@ -293,3 +293,49 @@ test('KB 는 대장에서도 전면 금지로 못박혀 있다', () => {
   assert.equal(kb.allows.derive, false);
   assert.ok(kb.license.includes('이용허락 없음'));
 });
+
+/* ── 저장해야 하는 단계가 저장 인자를 달고 있는가 (2026-12-06) ───────────────
+   주간 작업이 `match-trades.mjs` 를 **--save 없이** 부르고 있었습니다.
+   그 스크립트는 --save 가 있어야 data/trade-match.json 을 씁니다.
+   없으면 짝짓기 결과를 로그에만 찍고 끝내는데, 다음 단계(build-trade-prices)는
+   그 파일을 읽습니다. 그래서 **매주 묵은 짝으로 시세를 계산**하고 있었고,
+   로그에는 매주 정상으로 보였습니다 — 새로 붙은 단지가 영영 시세에 못 들어갔습니다. */
+test('주간 작업이 짝짓기 결과를 저장한다', () => {
+  const b = fs.readFileSync(path.join(ROOT, 'scripts', 'weekly-report.bat'), 'utf8');
+  const live = b.split(/\r?\n/).filter(l => !/^\s*rem\b/i.test(l));
+  const line = live.find(l => l.includes('match-trades.mjs'));
+  assert.ok(line, '주간 작업에 match-trades 단계가 없습니다');
+  assert.match(line, /--save/,
+    'match-trades 를 --save 없이 부르면 계산만 하고 저장하지 않습니다 — 다음 단계가 묵은 짝을 읽습니다');
+
+  // 그 스크립트가 정말 --save 일 때만 쓰는지 함께 확인합니다(규칙이 바뀌면 이 테스트도 틀립니다)
+  const m = fs.readFileSync(path.join(ROOT, 'scripts', 'match-trades.mjs'), 'utf8');
+  assert.match(m, /includes\('--save'\)/,
+    'match-trades 가 더는 --save 로 저장을 가르지 않습니다 — 위 단언을 손봐야 합니다');
+});
+
+/* ── 놓친 주를 따라잡는가 (2026-12-07) ──────────────────────────────────────
+   주간 작업은 월요일 08:30 한 번만 노리고 있었습니다. 그 순간을 놓치면
+   **일주일이 통째로 날아갑니다** — 2026-11-30 과 12-07 두 주를 그렇게 놓쳤고,
+   작업 스케줄러 기록 로그가 꺼져 있어 이유조차 남지 않았습니다.
+   이제 매일 돌되 맨 앞에서 「이번 주에 이미 나갔나」를 보고 바로 끝냅니다. */
+test('주간 작업이 이미 나간 주에는 바로 끝낸다', () => {
+  const b = fs.readFileSync(path.join(ROOT, 'scripts', 'weekly-report.bat'), 'utf8');
+  const live = b.split(/\r?\n/).filter(l => !/^\s*rem\b/i.test(l));
+  const at = name => live.findIndex(l => l.includes(name));
+
+  const due = at('weekly-due.mjs');
+  assert.ok(due >= 0, '맨 앞에서 이번 주에 이미 나갔는지 봐야 합니다');
+  // 자료를 갱신하기 **전에** 봐야 값이 듭니다 — 뒤에 두면 매일 전체 갱신이 돕니다
+  for (const step of ['refresh-trades.mjs', 'weekly-report.mjs', 'send-weekly-mail.mjs']) {
+    const i = at(step);
+    assert.ok(i < 0 || due < i, `${step} 보다 먼저 봐야 합니다`);
+  }
+  // 「나갔다」의 기준은 로그가 아니라 사람이 받았는지입니다
+  const g = fs.readFileSync(path.join(ROOT, 'scripts', 'weekly-due.mjs'), 'utf8');
+  assert.ok(g.includes('lastWeeklySentAt'),
+    '보고서를 만들었는지가 아니라 구독자가 받았는지로 판단해야 합니다');
+  // 구독자 목록을 못 읽을 때 조용히 건너뛰면 그 주가 통째로 날아갑니다
+  assert.match(g, /process\.exit\(0\)/,
+    '목록을 못 읽으면 안 보내는 쪽이 아니라 보내는 쪽으로 기울어야 합니다');
+});

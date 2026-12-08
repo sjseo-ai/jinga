@@ -218,8 +218,12 @@ test('입력값은 기기 안에만 — 서버로 보내지 않는다', () => {
   assert.ok(html.includes('localStorage'), '입력값은 이 기기에만 저장');
   assert.ok(html.includes('서버로 보내지 않습니다'), '그렇다고 화면에 적어야 합니다');
   // 입력값을 바깥으로 보내는 코드가 있으면 안 됩니다
+  // 부를 수 있는 곳을 **못 박아 둡니다** — 늘리려면 여기서 한 번 더 생각하게 됩니다.
+  // 셋 다 공개 정적 파일이고 읽기만 합니다. 입력값은 어디로도 나가지 않습니다.
+  //   trade-recent-seoul.json — 단지별 최근 체결(2026-12-06). 단지를 고른 뒤에만 받습니다.
   const fetches = [...html.matchAll(/fetch\(\s*['"]([^'"]+)['"]/g)].map(m => m[1]);
-  assert.deepEqual(fetches.sort(), ['/decision-index.json', '/finance-rules.json'],
+  assert.deepEqual(fetches.sort(),
+    ['/decision-index.json', '/finance-rules.json', '/trade-recent-seoul.json'],
     `읽기만 해야 하는데 다른 곳을 부릅니다: ${fetches.join(', ')}`);
   assert.ok(!/method:\s*['"]POST/i.test(html), 'POST 로 무언가 올리고 있습니다');
 });

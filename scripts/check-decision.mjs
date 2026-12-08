@@ -261,6 +261,27 @@ async function main() {
       ok('주소로 왔을 때 보고서가 바로 나온다', got.report.length > 10 && !/준비|고르/.test(got.report),
         got.report || '(비어 있음)');
 
+      // 「매물현황」 자리를 licensed 자료로 채웠습니다 — 호가를 주는 공개 원천이 없어서입니다.
+      // 체결가를 호가로 오해하면 사람이 손해를 보므로, **그 문구가 있는지까지** 함께 봅니다.
+      const deals = JSON.parse(await ev(send, `(() => {
+        const d = document.querySelector('.deals');
+        if (!d) return JSON.stringify({ rows: 0 });
+        const rows = [...d.querySelectorAll('tbody tr')];
+        const cells = rows[0] ? [...rows[0].children].map(c => c.textContent.trim()) : [];
+        return JSON.stringify({
+          rows: rows.length,
+          same: d.querySelectorAll('tbody tr.same').length,
+          floor: cells.some(c => /층/.test(c)),
+          money: cells.some(c => /억|만원/.test(c)),
+          why: (d.querySelector('.why') || {}).textContent || '',
+        });
+      })()`));
+      ok('최근 실거래 목록이 나온다', deals.rows > 0, `${deals.rows}건`);
+      ok('층과 거래금액을 함께 적는다', deals.floor && deals.money,
+        `층 ${deals.floor ? 'O' : 'X'} · 금액 ${deals.money ? 'O' : 'X'}`);
+      ok('체결가를 호가로 오해하지 않게 적는다', /호가가 아니라/.test(deals.why),
+        deals.why.slice(0, 44) || '(없음)');
+
       // 오래된 링크·갱신 중에 사라진 코드로 와도 멈추면 안 됩니다
       await send('Page.navigate', { url: `${url}?c=A00000000` });
       await wait(2000);

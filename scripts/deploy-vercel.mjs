@@ -2,6 +2,7 @@
 //   node scripts/deploy-vercel.mjs        (npm run deploy:vercel:auto)
 // 로그인이 안 돼 있으면 건너뜁니다(주간 작업을 실패로 만들지 않음). 배포에 성공하면 주소를 기록합니다.
 // 사이트는 정적 파일이라, 매주 다시 만들어지는 집계(trade-gu-seoul.json · trade-price-seoul.json ·
+// trade-recent-seoul.json(단지별 최근 체결) ·
 // rent-gu-seoul.json · rent-price-seoul.json · decision-index.json)를 반영하려면 이 재배포가 필요합니다.
 // 2026-11-26 정정 — 예전에는 KB 지역시세(kb-seoul-gu.json)가 그 이유였지만, 그 파일은 site/public 에서
 // 빠졌고(이용허락) 지금은 국토교통부 실거래 집계가 재배포의 이유입니다.

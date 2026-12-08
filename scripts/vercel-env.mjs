@@ -40,8 +40,13 @@ const clean = s => secrets.reduce((acc, v) => acc.split(v).join('***'), String(s
 
 let failed = 0;
 for (const [name, value] of Object.entries(vars)) {
-  run(['env', 'rm', name, 'production', '--yes']);   // 있으면 지우고(없으면 오류 — 무시) 새 값으로
-  const r = run(['env', 'add', name, 'production'], String(value));
+  // 2026-12-06 — Vercel CLI 가 두 가지를 바꿨습니다.
+  //  ① 위치 인자(`... production`) → `--environment production`.
+  //     옛 문법은 「The environment argument is deprecated」만 내고 **아무것도 못 한 채 실패**합니다.
+  //  ② 지우기는 `--yes` 로 넘어가지 않고 **`--confirm-name <이름>`** 을 요구합니다
+  //     (지우는 대상을 한 번 더 적게 해서, 엉뚱한 변수를 지우지 못하게 하는 장치입니다).
+  run(['env', 'rm', name, '--environment', 'production', '--confirm-name', name]);   // 없으면 오류 — 무시
+  const r = run(['env', 'add', name, '--environment', 'production'], String(value));
   const out = `${r.stdout || ''}${r.stderr || ''}`;
   const ok = r.status === 0 && !/Error/i.test(out);
   if (!ok) failed++;

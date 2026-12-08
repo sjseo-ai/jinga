@@ -82,6 +82,19 @@ async function loadSubscribers(store) {
   return out;
 }
 
+/**
+ * 이번 주 보고서를 아직 못 받은 확인된 구독자 수 — 운영 PC 경로(scripts/weekly-due.mjs)와 **같은 기준**입니다.
+ * 「나갔나」를 작업 로그가 아니라 구독자 기록(lastWeeklySentAt)으로 보기 때문에,
+ * PC가 먼저 보냈으면 서버는 같은 일을 다시 하지 않고, 서버가 보냈으면 PC가 건너뜁니다.
+ */
+export async function weeklyPending(store, weekId) {
+  const since = reportStartMs(weekId);
+  const subs = await loadSubscribers(store);
+  const confirmed = subs.filter(s => s.status === 'confirmed');
+  const waiting = confirmed.filter(s => !(s.lastWeeklySentAt && Date.parse(s.lastWeeklySentAt) >= since));
+  return { confirmed: confirmed.length, waiting: waiting.length };
+}
+
 // ── 작업 조각 읽기 ────────────────────────────────────────────
 async function loadComplexes(store, P, job, gus = null) {
   const all = [];
@@ -462,11 +475,22 @@ export async function startJob(store, { mode = 'test', force = false, now = new 
 }
 
 /**
- * 매일 크론(08:30 한국 시간 전후)
+ * 매일 크론(10:00 한국 시간 전후 — vercel.json crons)
  *  · 구독자에게는 「매주 월요일 아침 발송」으로 안내하므로 이번 주 운영 실행은 **월요일에만 시작**(2026-09-16 변경)
  *  · 화·수요일 크론은 월요일에 시작해 끝나지 않은 작업만 이어 감(10분 넘게 멈춘 경우)
  *  · 월요일 크론을 놓쳤을 때 늦게라도 보내려면 weekly/config.json 의 lateStartUntilDay(2=화, 3=수)를 켜거나 관리자 페이지에서 직접 시작
  *  · 그 밖에 구독 확인 메일 재발송·7일 지난 미확인 신청 삭제
+ *
+ * 2026-12-08 — 두 가지를 고쳤습니다.
+ *  ① **이미 나간 주는 손대지 않습니다.** 서버 크론과 운영 PC가 둘 다 월요일 아침에 돌아,
+ *     2026-12-07 에는 크론이 KB를 4,400여 번 조회한 뒤 「메일 발송 0건」으로 끝났습니다
+ *     (그 19초 전에 PC 경로가 7명에게 이미 보냈기 때문). 받는 사람 없는 조회는 KB 약관에서
+ *     가장 조심해야 하는 쪽이라, 구독자 기록으로 먼저 확인하고 건너뜁니다.
+ *     크론 시각도 08:30 → 10:00(한국)으로 옮겨, PC가 먼저 보낼 기회를 줍니다.
+ *  ② **실패한 주를 다시 시작합니다.** 예전에는 작업이 실패하면 last-full 에 이번 주 기록이
+ *     남아 hasThisWeek 가 참이 되고, 멈춘 작업도 아니어서(failed) 이어 가지도 않았습니다 —
+ *     즉 그 주는 **조용히 넘어갔습니다**(관리자가 직접 누르지 않으면). 이제 아직 못 받은
+ *     구독자가 있으면 다음 날 크론이 새 작업으로 다시 시작합니다(금요일까지, 하루 한 번).
  */
 export async function cronTick(store, env = process.env, origin, now = new Date()) {
   const maintenance = await dailyMaintenance(store, env, origin, now).catch(e => ({ error: String(e.message || e) }));
@@ -481,6 +505,10 @@ export async function cronTick(store, env = process.env, origin, now = new Date(
     const stale = Date.now() - Date.parse(job.updatedAt) > STALE_MS;
     return { run: stale, resumed: stale ? job.id : null, stage: job.stage, maintenance };
   }
+  // 운영 PC나 관리자가 이번 주 발송을 이미 끝냈으면 서버는 아무것도 하지 않음(같은 일을 두 번 하지 않도록)
+  const { confirmed, waiting } = await weeklyPending(store, weekId).catch(() => ({ confirmed: 0, waiting: -1 }));
+  if (confirmed > 0 && waiting === 0) return { run: false, alreadySent: weekId, maintenance };
+
   if (!hasThisWeek) {
     const cfg = (await store.get('weekly/config.json').catch(() => null)) || {};
     const lateUntil = Number(cfg.lateStartUntilDay) || 0;   // 0이면 월요일에만 시작
@@ -494,8 +522,33 @@ export async function cronTick(store, env = process.env, origin, now = new Date(
     }
     // 월요일을 놓친 채 지나가는 중 — 관리자 페이지에서 직접 시작할 수 있도록 상태에 남김
     if (day > WEEKLY_START_DAY && day <= 5) return { run: false, missedMonday: weekId, maintenance };
+    return { run: false, maintenance };
   }
-  return { run: false, maintenance };
+  /**
+   * 이번 주 실행이 끝났는데(실패로든 성공으로든) 아직 보고서를 못 받은 구독자가 남아 있으면 다시 시도합니다.
+   * 2026-11-23~12-07 두 주를 놓친 것이 바로 이 구멍이었습니다 — 메일 서버가 거절해
+   * 발송만 실패했는데도 작업은 done 으로 끝나 last-full 에 이번 주 기록이 남고,
+   * 그 뒤로는 hasThisWeek 가 참이어서 다음 주 월요일까지 아무도 다시 시도하지 않았습니다.
+   *
+   * 다시 시도하는 방법을 두 가지로 나눕니다.
+   *  · 이번 주 보고서가 이미 만들어져 있으면 **발송 단계만** 다시 — KB 조회가 없어 가볍습니다(월~금 매일).
+   *  · 보고서 자체가 없으면 처음부터 — KB를 4,000번 넘게 부르므로 **한 주에 2번까지**만.
+   */
+  if (waiting > 0 && day >= WEEKLY_START_DAY && day <= 5) {
+    const err = (lastFull && lastFull.error) || (job && job.error) || '';
+    const built = !!(await store.get(`weekly/reports/${weekId}/groups.json`).catch(() => null));
+    const retries = Number(lastFull && lastFull.retries) || 0;
+    if (built || retries < 2) {
+      const fresh = newJob(weekId, 'full', now);
+      if (built) fresh.stage = 'send';
+      note(fresh, `${built ? '발송 단계만 다시' : '주간 운영 실행 처음부터 다시'}(크론) · 아직 못 받은 구독자 ${waiting}명${err ? ` · 지난 오류: ${String(err).slice(0, 120)}` : ''}`);
+      await store.put(JOB_PATH, fresh);
+      await store.put(LAST_FULL_PATH, { id: weekId, startedAt: fresh.startedAt, done: false, failed: false, retries: built ? retries : retries + 1 });
+      return { run: true, retried: weekId, from: fresh.stage, waiting, maintenance };
+    }
+    return { run: false, waiting, givenUp: weekId, maintenance };
+  }
+  return { run: false, ...(waiting > 0 ? { waiting } : {}), maintenance };
 }
 
 /** 구독 신청 직후 보내지 못한 확인·조건 변경 메일 다시 보내기, 7일 지난 미확인 신청 삭제 */

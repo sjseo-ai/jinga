@@ -32,11 +32,16 @@ rem 그 순간을 놓치는 즉시 일주일이 통째로 날아갑니다 — 11
 rem 기준은 로그가 아니라 **구독자 기록**(lastWeeklySentAt)입니다. 보고서를 만들었는지가 아니라
 rem 사람이 받았는지가 중요합니다. 이미 받았으면 2초 만에 끝나므로 매일 돌려도 쌉니다.
 node scripts\weekly-due.mjs >> reports\weekly-report.log 2>&1
-if errorlevel 1 (
+set DUE=%errorlevel%
+rem 종료코드를 **정확히** 봅니다(1=이미 나감, 0=보내야 함). `if errorlevel 1` 로 보면
+rem 스크립트가 죽어 종료코드가 0xC0000409 같은 음수가 될 때 거짓이 되어, 「건너뜁니다」를
+rem 찍고도 작업 전체를 돌립니다 — 2026-12-08 에 실제로 그랬습니다(scripts/mail-lib.mjs finish).
+if "%DUE%"=="1" (
   echo ===== %date% %time% 건너뜀 ^(이번 주는 이미 나갔습니다^) >> reports\weekly-report.log
   endlocal
   exit /b 0
 )
+if not "%DUE%"=="0" echo       [주의] weekly-due.mjs 종료코드 %DUE% — 판단을 못 했으니 보내는 쪽으로 진행합니다 >> reports\weekly-report.log
 
 rem ---- 1) 자료 갱신 --------------------------------------------------------
 echo       [1/2] 실거래·전월세 최근 3개월 갱신 >> reports\weekly-report.log

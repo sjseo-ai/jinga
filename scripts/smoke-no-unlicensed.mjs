@@ -336,6 +336,19 @@ test('주간 작업이 이미 나간 주에는 바로 끝낸다', () => {
   assert.ok(g.includes('lastWeeklySentAt'),
     '보고서를 만들었는지가 아니라 구독자가 받았는지로 판단해야 합니다');
   // 구독자 목록을 못 읽을 때 조용히 건너뛰면 그 주가 통째로 날아갑니다
-  assert.match(g, /process\.exit\(0\)/,
+  assert.match(g, /finish\(0\)/,
     '목록을 못 읽으면 안 보내는 쪽이 아니라 보내는 쪽으로 기울어야 합니다');
+
+  /* 2026-12-08 — 종료코드가 깨지면 이 판단 자체가 무용지물이 됩니다.
+     `fetch` 뒤에 `process.exit()` 로 끊으면 윈도우 Node 가 libuv 단정문으로 죽고
+     종료코드가 0xC0000409 가 됩니다. `.bat` 의 `if errorlevel 1`(1 이상)은 그 값을
+     음수로 읽어 거짓이 되고, 「건너뜁니다」를 찍고도 작업 전체를 돌립니다. */
+  assert.ok(!/process\.exit\(/.test(g),
+    'weekly-due.mjs: process.exit() 로 끊으면 종료코드가 깨집니다 — mail-lib.mjs 의 finish() 를 쓰십시오');
+  const c = fs.readFileSync(path.join(ROOT, 'scripts', 'mail-confirmations.mjs'), 'utf8');
+  assert.ok(!/process\.exit\(/.test(c), 'mail-confirmations.mjs: 같은 이유로 finish() 를 쓰십시오');
+  assert.ok(live.some(l => /if\s+"%DUE%"=="1"/.test(l)),
+    'weekly-report.bat: 종료코드를 정확히(=="1") 봐야 합니다 — `if errorlevel 1` 은 깨진 종료코드를 놓칩니다');
+  assert.ok(!live.some(l => /if\s+errorlevel\s+1\s*\(/.test(l) && l.includes('건너뜀')),
+    'weekly-report.bat: 건너뛰기 판단에 `if errorlevel 1` 을 쓰지 마십시오');
 });

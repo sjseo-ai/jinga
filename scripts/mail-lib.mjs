@@ -49,3 +49,26 @@ async function adminApi(cfg, init = {}) {
 export const listSubscribers = cfg => adminApi(cfg).then(j => j.subscribers);
 export const markSubscriber = (cfg, id, field) => adminApi(cfg, { method: 'POST', body: JSON.stringify({ action: 'mark', id, field }) });
 export const deleteSubscriber = (cfg, id) => adminApi(cfg, { method: 'POST', body: JSON.stringify({ action: 'delete', id }) });
+
+/**
+ * 스크립트를 끝낼 때 — `process.exit()` 대신 이것을 씁니다.
+ *
+ * 왜 — `fetch` 가 열어 둔 연결이 닫히는 중에 `process.exit()` 로 끊으면 윈도우 Node 가
+ *   `Assertion failed: !(handle->flags & UV_HANDLE_CLOSING), file src\win\async.c, line 94`
+ * 로 죽고, **종료코드가 0xC0000409(3221226505)** 로 바뀝니다. 종료코드로 갈라지는 `.bat` 은
+ * 그 값을 보고 엉뚱한 쪽으로 흘러갑니다 — 2026-12-08, `weekly-due.mjs` 가
+ * 「이번 주는 이미 나갔습니다 — 건너뜁니다」를 찍고도 `if errorlevel 1` 이 거짓이 되어
+ * 주간 작업 전체(실거래 갱신·KB 조회까지)를 그대로 돌렸습니다.
+ * `mail-confirmations.mjs` 는 10분마다 이 단정문으로 죽고 있었습니다(일은 다 한 뒤였지만).
+ *
+ * 연결을 먼저 닫고 **종료코드만 세워** 두면, 할 일이 없어진 Node 가 스스로 정상 종료합니다.
+ */
+export async function finish(code = 0) {
+  process.exitCode = code;
+  for (const n of [1, 2]) {
+    try {
+      const d = globalThis[Symbol.for(`undici.globalDispatcher.${n}`)];
+      if (d && typeof d.close === 'function') await d.close();
+    } catch { /* 없거나 이미 닫혔으면 그냥 둡니다 */ }
+  }
+}
